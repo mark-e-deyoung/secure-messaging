@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8"><title>Secure Messaging V2 WASM RDTE</title>
+<style>body{font:16px system-ui;max-width:740px;margin:40px auto;padding:16px}button,input,select{font:inherit;margin:5px;padding:8px}pre{background:#eee;color:#222;padding:16px;white-space:pre-wrap}label{display:block}</style>
+<h1>Secure Messaging V2 — browser WASM</h1>
+<p>Offline synthetic fixture using the same Go core. State is local to this tab, not synchronized with the native service. No real messaging, credentials, encryption or persistence.</p>
+<label>Operation <select id="action"><option>submit</option><option>start</option><option>defer</option><option>sent</option><option>ack</option><option>complete</option><option>cancel</option><option>fail</option></select></label>
+<label>Operation ID <input id="op" value="wasm-1"></label>
+<label>Expected version <input id="version" type="number" value="0" min="0"></label>
+<button id="apply" disabled>Apply</button><button id="refresh" disabled>Refresh</button><button id="new">New operation ID</button>
+<pre id="result">Loading local WASM…</pre><pre id="state"></pre>
+<script src="wasm_exec.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+function refresh(){const r=JSON.parse(secureMessagingDemoState());$('state').textContent=JSON.stringify(r,null,2);$('version').value=r.version;}
+$('new').onclick=()=>{$('op').value=crypto.randomUUID()};
+$('refresh').onclick=refresh;
+$('apply').onclick=()=>{$('result').textContent=secureMessagingDemoApply(JSON.stringify({id:'synthetic-demo',op_id:$('op').value,action:$('action').value,expected:Number($('version').value)}))};
+(async()=>{try{const go=new Go();const b=await fetch('demo.wasm');const instance=await WebAssembly.instantiate(await b.arrayBuffer(),go.importObject);void go.run(instance.instance);for(let n=0;n<100&&!globalThis.secureMessagingDemoApply;n++)await new Promise(r=>setTimeout(r,20));if(!globalThis.secureMessagingDemoApply)throw Error('WASM startup failed');$('apply').disabled=false;$('refresh').disabled=false;$('result').textContent='Ready';refresh()}catch(e){$('result').textContent=String(e)}})();
+</script>

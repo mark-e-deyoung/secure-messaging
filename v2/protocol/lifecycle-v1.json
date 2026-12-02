@@ -1,0 +1,96 @@
+{
+  "description": "Synthetic language-neutral fixture. Authentication is intentionally absent.",
+  "steps": [
+    {
+      "audience": "human",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-0",
+        "action": "submit",
+        "expected": 0
+      },
+      "result": {
+        "state": "accepted",
+        "version": 1
+      }
+    },
+    {
+      "audience": "automation",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-1",
+        "action": "start",
+        "expected": 1
+      },
+      "result": {
+        "state": "sending",
+        "version": 2
+      }
+    },
+    {
+      "audience": "actor",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-2",
+        "action": "defer",
+        "expected": 2
+      },
+      "result": {
+        "state": "retry_deferred",
+        "version": 3
+      }
+    },
+    {
+      "audience": "automation",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-3",
+        "action": "start",
+        "expected": 3
+      },
+      "result": {
+        "state": "sending",
+        "version": 4
+      }
+    },
+    {
+      "audience": "actor",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-4",
+        "action": "sent",
+        "expected": 4
+      },
+      "result": {
+        "state": "transport_accepted",
+        "version": 5
+      }
+    },
+    {
+      "audience": "human",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-5",
+        "action": "ack",
+        "expected": 5
+      },
+      "result": {
+        "state": "recipient_acknowledged",
+        "version": 6
+      }
+    },
+    {
+      "audience": "human",
+      "command": {
+        "id": "synthetic-demo",
+        "op_id": "fixture-6",
+        "action": "complete",
+        "expected": 6
+      },
+      "result": {
+        "state": "completed",
+        "version": 7
+      }
+    }
+  ]
+}

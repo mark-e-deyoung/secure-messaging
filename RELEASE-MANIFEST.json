@@ -1,0 +1,88 @@
+{
+  "release": "v0.2.0-alpha.1-rdte",
+  "classification": "public synthetic qualification source snapshot; not a production release",
+  "toolchain": "go1.27.4",
+  "source_files": [
+    {
+      "path": "v2/.gitignore",
+      "git_blob": "b14369e3b266486d530a1ed219fec0ce8c2082d9"
+    },
+    {
+      "path": "v2/cmd/demo/main.go",
+      "git_blob": "45c0b2363b5b6de3d78f06bfc82b05db5fd163f4"
+    },
+    {
+      "path": "v2/cmd/demo/main_test.go",
+      "git_blob": "da70dd41094a73a3ecf622324619425d5bda1faa"
+    },
+    {
+      "path": "v2/cmd/wasm/main.go",
+      "git_blob": "2f8857edf7f4b288769d7a0de7bcff37c4e6d5a3"
+    },
+    {
+      "path": "v2/conformance/store.go",
+      "git_blob": "3a1d75c80c3c3854604b1a8cc2547077c4c80e21"
+    },
+    {
+      "path": "v2/conformance/store_test.go",
+      "git_blob": "e2cab5fae85954c3896b0de026264297ef2c1687"
+    },
+    {
+      "path": "v2/core/command.go",
+      "git_blob": "770ef6e80a6f57dedf1a4d8d8fdd34f6d339c6b0"
+    },
+    {
+      "path": "v2/core/command_test.go",
+      "git_blob": "6a7f21f563e57d763417128fb4d6f5686eae1eb9"
+    },
+    {
+      "path": "v2/core/core.go",
+      "git_blob": "e427f4ce7851f4b7362ec6dd089bb83ce1e26099"
+    },
+    {
+      "path": "v2/core/core_test.go",
+      "git_blob": "1b9baac60603821cb8803763bd7e530d6b89f567"
+    },
+    {
+      "path": "v2/core/ese_windows_test.go",
+      "git_blob": "368a88e9fd77e8636f5eae2ee3b38f44b1482b25"
+    },
+    {
+      "path": "v2/core/sqlite.go",
+      "git_blob": "fe4db157a3a0e33f2fa461d5811883034834eb0e"
+    },
+    {
+      "path": "v2/go.mod",
+      "git_blob": "c7be7432505587d5445e60de3191a5353ae3ad92"
+    },
+    {
+      "path": "v2/policy/policy.go",
+      "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
+    },
+    {
+      "path": "v2/policy/policy_test.go",
+      "git_blob": "488219312f077fc13d4049a7569246669247f25a"
+    },
+    {
+      "path": "v2/protocol/command-v1.schema.json",
+      "git_blob": "fabdb5b822efc0e51fab3135ff4398b9fae445ff"
+    },
+    {
+      "path": "v2/protocol/lifecycle-v1.json",
+      "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
+    },
+    {
+      "path": "v2/rdte/sql_contract_probe.py",
+      "git_blob": "20a17ef534915c454fcf0b43e16872ba6de92d22"
+    },
+    {
+      "path": "v2/wasm/index.html",
+      "git_blob": "a30d8b57f036e53c6d7f3ac91554222158a596a7"
+    },
+    {
+      "path": "v2/wasm/smoke.cjs",
+      "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
+    }
+  ],
+  "excluded": "No development history, project control/evidence records, credentials, operational endpoints or real payloads. SQLite statement probe only; ESE DDL probe only."
+}
