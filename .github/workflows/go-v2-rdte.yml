@@ -1,6 +1,7 @@
 name: Go v2 synthetic RDTE
 on:
-  pull_request:
+  push:
+    branches: ['rdte/go-v2']
     paths:
       - 'v2/**'
       - '.github/workflows/go-v2-rdte.yml'
@@ -47,5 +48,9 @@ jobs:
         run: |
           node --version
           GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -v ./core
+      - name: Build and execute standalone browser WASM demo under Node
+        run: |
+          GOOS=js GOARCH=wasm go build -trimpath -o /tmp/demo.wasm ./cmd/wasm
+          node wasm/smoke.cjs "$(go env GOROOT)/lib/wasm/wasm_exec.js" /tmp/demo.wasm
       - name: Compile WASI test embodiment (not a runtime proof)
         run: GOOS=wasip1 GOARCH=wasm go test -c -o /tmp/core.wasi.wasm ./core

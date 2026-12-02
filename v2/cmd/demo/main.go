@@ -37,7 +37,7 @@ func handler(e core.Engine) http.Handler {
  })
  mux.HandleFunc("POST /apply",func(w http.ResponseWriter,r *http.Request){
   // Local fixture only, no ambient credentials, external endpoint or real payload.
-  if r.Host!="127.0.0.1:8765" && r.Host!="example.com" {http.Error(w,"invalid demo host",403);return}
+  if r.Host!="127.0.0.1:8765" {http.Error(w,"invalid demo host",403);return}
   if o:=r.Header.Get("Origin");o!=""&&o!="http://127.0.0.1:8765"{http.Error(w,"invalid demo origin",403);return}
   d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096));d.DisallowUnknownFields()
   var q request
