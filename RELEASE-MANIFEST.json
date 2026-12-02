@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.4-rdte",
+  "release": "v0.2.0-alpha.5-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -113,7 +113,11 @@
     },
     {
       "path": "v2/rdte/artifact-integration/go.mod",
-      "git_blob": "53e54af3be9f0d3314f730f20d0144eda16e52f8"
+      "git_blob": "aa0cc3560b59a8aaa34f09a738d123d9f59ac719"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/go.sum",
+      "git_blob": "fdd88a887677cbdfe36067f9b1bb0340cc087397"
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
@@ -141,7 +145,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "6361e704794f7da638ed864d9cb629ecc553e6a0"
+      "git_blob": "be342e77e5197fa49d8f6c011ad000289d20e08f"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",

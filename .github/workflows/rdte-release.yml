@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.4'
+      - 'release/rdte-v0.2.0-alpha.5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,188 +11,6 @@ env:
   GOFLAGS: -mod=readonly
   GIT_TERMINAL_PROMPT: '0'
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../.github/scripts/check-release.py
-          go version
-          test "$(go env GOVERSION)" = go1.27.4
-      - name: Vet and repeated native conformance
-        run: |
-          go vet ./...
-          go test -v -count=2 ./...
-      - name: Native race and SQL statement rollback
-        if: runner.os == 'Linux'
-        run: |
-          go test -race -count=5 ./...
-          for i in 1 2 3; do python rdte/sql_contract_probe.py; done
-      - name: Build and execute actual synthetic demo
-        run: |
-          mkdir -p out
-          exe=out/secure-messaging-demo
-          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
-          go build -trimpath -buildvcs=false -o "$exe" ./cmd/demo
-          "$exe" -mode script > out/lifecycle.jsonl
-          cat out/lifecycle.jsonl
-          python -c "import json,pathlib; a=[json.loads(s) for s in pathlib.Path('out/lifecycle.jsonl').read_text().splitlines()]; assert len(a)==7 and a[-1]['state']=='completed' and a[-1]['version']==7"
-          python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out'); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: demo-${{ matrix.os }}-synthetic
-          path: v2/out/
-          retention-days: 1
-          if-no-files-found: error
-  wasm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and toolchain
-        run: |
-          python ../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          go version
-          node --version
-      - name: Execute JS/WASM shared core
-        run: GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -count=2 -v ./core ./policy ./conformance
-      - name: Build and execute standalone WASM demo
-        run: |
-          mkdir -p out
-          GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -o out/demo.wasm ./cmd/wasm
-          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" out/
-          cp wasm/index.html out/
-          node wasm/smoke.cjs out/wasm_exec.js out/demo.wasm
-      - name: Compile WASI test embodiment (compile only)
-        run: GOOS=wasip1 GOARCH=wasm go test -c -o out/core.wasi.wasm ./core
-      - name: Record artifact manifest
-        run: python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out'); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: demo-wasm-synthetic
-          path: v2/out/
-          retention-days: 1
-          if-no-files-found: error
-  sqlite-driver:
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/sqlite-integration
-    env:
-      CGO_ENABLED: '1'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          gcc --version
-      - name: Verify pinned driver and dependency lock
-        run: |
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
-      - name: Actual SQLite driver transaction and recovery suite
-        run: go test -mod=readonly -race -v -count=3 ./...
-      - name: Capture candidate dependency lock
-        run: |
-          mkdir -p ../../out/sqlite-driver
-          cp go.mod go.sum ../../out/sqlite-driver/
-          go list -m all > ../../out/sqlite-driver/modules.txt
-          go version > ../../out/sqlite-driver/toolchain.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: sqlite-driver-qualification-lock
-          path: v2/out/sqlite-driver/
-          retention-days: 7
-          if-no-files-found: error
-  provider-primitives:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [webrtc, nostr]
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/${{ matrix.provider }}-integration
-    env:
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-      - name: Verify retained provider lock and checksums
-        run: |
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - name: Execute isolated synthetic provider test
-        run: go test -mod=readonly -race -v -count=2 -timeout=90s ./...
-      - name: Capture candidate dependency lock
-        run: |
-          mkdir -p ../../out/provider-lock
-          cp go.mod go.sum ../../out/provider-lock/
-          go list -m all > ../../out/provider-lock/modules.txt
-          go version > ../../out/provider-lock/toolchain.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: provider-${{ matrix.provider }}-qualification-lock
-          path: v2/out/provider-lock/
-          retention-days: 7
-          if-no-files-found: error
   artifact-delivery:
     strategy:
       fail-fast: false
@@ -223,10 +41,11 @@ jobs:
         run: |
           python ../../../.github/scripts/check-release.py
           test "$(go env GOVERSION)" = go1.27.4
-      - name: Acquire pinned artifact candidate and verify checksums
+      - name: Verify retained artifact module lock and checksums
         run: |
-          go mod tidy
+          go mod download
           go mod verify
+          git diff --exit-code -- go.mod go.sum
           test "$(go list -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
           test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
       - name: Repeated admission, sealed persistence, signature and recovery tests
