@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.2-rdte",
+  "release": "v0.2.0-alpha.3-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -100,8 +100,20 @@
       "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
     },
     {
+      "path": "v2/rdte/install_temurin.py",
+      "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
+    },
+    {
       "path": "v2/rdte/interop_probe.py",
       "git_blob": "740ef4514e888c42822df74fdc832b20d5b54421"
+    },
+    {
+      "path": "v2/rdte/nostr-integration/go.mod",
+      "git_blob": "3b64bcde031e6fe8b0e73b70c572079d7aba7071"
+    },
+    {
+      "path": "v2/rdte/nostr-integration/nostr_test.go",
+      "git_blob": "3a2643e898f7e6ba815b3201f920963e897e0019"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -109,11 +121,23 @@
     },
     {
       "path": "v2/rdte/sqlite-integration/go.mod",
-      "git_blob": "8552a0db891ddf61bc920bdd2bd0ad1a2883f805"
+      "git_blob": "2376bb90bafe5ab46e328c9f226844b4efa2bbd3"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/go.sum",
+      "git_blob": "ab1021265bc26ded65f40e73c18789d1c7d8a9b7"
     },
     {
       "path": "v2/rdte/sqlite-integration/store_test.go",
       "git_blob": "0a12e2e810c5b56494db3fa49b2ad123e5e44c9c"
+    },
+    {
+      "path": "v2/rdte/webrtc-integration/go.mod",
+      "git_blob": "c2aa7b07aa78c9e919aa3247a9340671046837d0"
+    },
+    {
+      "path": "v2/rdte/webrtc-integration/webrtc_test.go",
+      "git_blob": "94de492f6f220fb73b9cce06928a0f0cac918d3a"
     },
     {
       "path": "v2/wasm/index.html",
@@ -124,10 +148,13 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Bounded ESE metadata fixture only; no cross-process ESE claim. SQLite driver candidate uses checksum-database verification; lockfile qualification output pending. No production transport or authorization.",
+  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Bounded ESE metadata fixture only; no cross-process ESE claim. SQLite driver lock retained. Pion loopback and NIP-44/59 local primitive trials only; no production transport or authorization.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
-    "dotnet-sdk": "10.0.404"
+    "dotnet-sdk": "10.0.404",
+    "github.com/pion/webrtc/v4": "v4.2.29",
+    "github.com/pion/ice/v4": "v4.4.9",
+    "fiatjaf.com/nostr": "v0.0.0-20261101164043-96f89895a4b2"
   }
 }
