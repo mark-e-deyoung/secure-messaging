@@ -1,0 +1,51 @@
+name: Go v2 synthetic RDTE
+on:
+  pull_request:
+    paths:
+      - 'v2/**'
+      - '.github/workflows/go-v2-rdte.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - run: go version
+      - run: go vet ./...
+      - run: go test -v -count=2 ./...
+      - run: go run ./cmd/demo -mode script
+      - run: go build -trimpath ./cmd/demo
+      - if: runner.os == 'Linux'
+        run: go test -race -count=2 ./...
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Execute JS/WASM core tests with Node
+        run: |
+          node --version
+          GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -v ./core
+      - name: Compile WASI test embodiment (not a runtime proof)
+        run: GOOS=wasip1 GOARCH=wasm go test -c -o /tmp/core.wasi.wasm ./core
