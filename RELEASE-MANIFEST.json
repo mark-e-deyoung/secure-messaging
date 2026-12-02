@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.3-rdte",
+  "release": "v0.2.0-alpha.4-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -64,6 +64,10 @@
       "git_blob": "e427f4ce7851f4b7362ec6dd089bb83ce1e26099"
     },
     {
+      "path": "v2/core/ese_recovery_windows_test.go",
+      "git_blob": "5cc6da190e66642c3df05c6b01a1a4819169de01"
+    },
+    {
       "path": "v2/core/ese_store_windows_test.go",
       "git_blob": "0e73fd7b85dac286ea15ec5224d5a5a2378ce83f"
     },
@@ -77,7 +81,7 @@
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "fe4db157a3a0e33f2fa461d5811883034834eb0e"
+      "git_blob": "999f60d00406d77d2f92c52db36a128b45e5babe"
     },
     {
       "path": "v2/go.mod",
@@ -100,6 +104,22 @@
       "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
     },
     {
+      "path": "v2/rdte/artifact-integration/artifact_test.go",
+      "git_blob": "463a7af4b41149bbe6e57ba08c01658f73610f6e"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/artifact.go",
+      "git_blob": "83146919246843e8106e2904d1d1022c906ae896"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/go.mod",
+      "git_blob": "53e54af3be9f0d3314f730f20d0144eda16e52f8"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/matrix_test.go",
+      "git_blob": "b628116526e49873e4dec4af1dea1e2629ee67ac"
+    },
+    {
       "path": "v2/rdte/install_temurin.py",
       "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
     },
@@ -109,15 +129,27 @@
     },
     {
       "path": "v2/rdte/nostr-integration/go.mod",
-      "git_blob": "3b64bcde031e6fe8b0e73b70c572079d7aba7071"
+      "git_blob": "2e63a5cd3d1f1fecff60df29a24a2483ae719f94"
+    },
+    {
+      "path": "v2/rdte/nostr-integration/go.sum",
+      "git_blob": "c8c9b20848758876db60254662289300c70890e8"
     },
     {
       "path": "v2/rdte/nostr-integration/nostr_test.go",
       "git_blob": "3a2643e898f7e6ba815b3201f920963e897e0019"
     },
     {
+      "path": "v2/rdte/run_matrix_fixture.py",
+      "git_blob": "6361e704794f7da638ed864d9cb629ecc553e6a0"
+    },
+    {
       "path": "v2/rdte/sql_contract_probe.py",
       "git_blob": "20a17ef534915c454fcf0b43e16872ba6de92d22"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/bound_test.go",
+      "git_blob": "5946919e1d8f9df8f792c7692278ce84bd8aeb0a"
     },
     {
       "path": "v2/rdte/sqlite-integration/go.mod",
@@ -133,7 +165,11 @@
     },
     {
       "path": "v2/rdte/webrtc-integration/go.mod",
-      "git_blob": "c2aa7b07aa78c9e919aa3247a9340671046837d0"
+      "git_blob": "18aebfe33ef236f974e9ad76e7724c32be793184"
+    },
+    {
+      "path": "v2/rdte/webrtc-integration/go.sum",
+      "git_blob": "9909f4937e02b080f67f4e4d1e85fe7edc719ead"
     },
     {
       "path": "v2/rdte/webrtc-integration/webrtc_test.go",
@@ -148,13 +184,15 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Bounded ESE metadata fixture only; no cross-process ESE claim. SQLite driver lock retained. Pion loopback and NIP-44/59 local primitive trials only; no production transport or authorization.",
+  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Application-layer age-encrypted synthetic artifact only; no Matrix room E2EE, production trust, forward secrecy or production deployment claim. Bounded ESE metadata fixture only; no independent-process ownership claim.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
     "dotnet-sdk": "10.0.404",
     "github.com/pion/webrtc/v4": "v4.2.29",
     "github.com/pion/ice/v4": "v4.4.9",
-    "fiatjaf.com/nostr": "v0.0.0-20261101164043-96f89895a4b2"
+    "fiatjaf.com/nostr": "v0.0.0-20261101164043-96f89895a4b2",
+    "filippo.io/age": "v1.4.0",
+    "synapse": "matrixdotorg/synapse@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525"
   }
 }

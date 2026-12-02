@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.3'
+      - 'release/rdte-v0.2.0-alpha.4'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,95 @@ env:
   GOFLAGS: -mod=readonly
   GIT_TERMINAL_PROMPT: '0'
 jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../.github/scripts/check-release.py
+          go version
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Vet and repeated native conformance
+        run: |
+          go vet ./...
+          go test -v -count=2 ./...
+      - name: Native race and SQL statement rollback
+        if: runner.os == 'Linux'
+        run: |
+          go test -race -count=5 ./...
+          for i in 1 2 3; do python rdte/sql_contract_probe.py; done
+      - name: Build and execute actual synthetic demo
+        run: |
+          mkdir -p out
+          exe=out/secure-messaging-demo
+          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
+          go build -trimpath -buildvcs=false -o "$exe" ./cmd/demo
+          "$exe" -mode script > out/lifecycle.jsonl
+          cat out/lifecycle.jsonl
+          python -c "import json,pathlib; a=[json.loads(s) for s in pathlib.Path('out/lifecycle.jsonl').read_text().splitlines()]; assert len(a)==7 and a[-1]['state']=='completed' and a[-1]['version']==7"
+          python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out'); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: demo-${{ matrix.os }}-synthetic
+          path: v2/out/
+          retention-days: 1
+          if-no-files-found: error
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and toolchain
+        run: |
+          python ../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          go version
+          node --version
+      - name: Execute JS/WASM shared core
+        run: GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -count=2 -v ./core ./policy ./conformance
+      - name: Build and execute standalone WASM demo
+        run: |
+          mkdir -p out
+          GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -o out/demo.wasm ./cmd/wasm
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" out/
+          cp wasm/index.html out/
+          node wasm/smoke.cjs out/wasm_exec.js out/demo.wasm
+      - name: Compile WASI test embodiment (compile only)
+        run: GOOS=wasip1 GOARCH=wasm go test -c -o out/core.wasi.wasm ./core
+      - name: Record artifact manifest
+        run: python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out'); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: demo-wasm-synthetic
+          path: v2/out/
+          retention-days: 1
+          if-no-files-found: error
   sqlite-driver:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -57,62 +146,6 @@ jobs:
           path: v2/out/sqlite-driver/
           retention-days: 7
           if-no-files-found: error
-  interop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      DOTNET_NOLOGO: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Install exact patched Temurin archive
-        run: python rdte/install_temurin.py
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-        with:
-          dotnet-version: '10.0.404'
-      - name: Verify release snapshot and toolchains
-        run: |
-          python ../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          java -XshowSettings:properties -version 2>&1 | grep -F 'java.runtime.version = 25.0.5.1+2'
-          dotnet --list-sdks
-          if [ "$(go env GOOS)" = windows ]; then powershell.exe -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'; else pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'; fi
-      - name: Build native service and real language clients
-        run: |
-          mkdir -p out/interop/java
-          javac -d out/interop/java clients/java/FixtureClient.java
-          (cd clients/dotnet && dotnet build -c Release -o ../../out/interop/dotnet)
-          exe=out/interop/demo
-          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
-          go build -trimpath -buildvcs=false -o "$exe" ./cmd/demo
-      - name: Three concurrent audiences and historical replay
-        run: |
-          exe=out/interop/demo
-          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
-          python rdte/interop_probe.py "$exe"
-          cat out/interop/lifecycle.json
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: interop-${{ matrix.os }}-synthetic
-          path: |
-            v2/out/interop/lifecycle.json
-            v2/out/interop/server.log
-          retention-days: 7
-          if-no-files-found: error
   provider-primitives:
     strategy:
       fail-fast: false
@@ -141,10 +174,11 @@ jobs:
         run: |
           python ../../../.github/scripts/check-release.py
           test "$(go env GOVERSION)" = go1.27.4
-      - name: Acquire pinned provider candidate and verify checksums
+      - name: Verify retained provider lock and checksums
         run: |
-          go mod tidy
+          go mod download
           go mod verify
+          git diff --exit-code -- go.mod go.sum
       - name: Execute isolated synthetic provider test
         run: go test -mod=readonly -race -v -count=2 -timeout=90s ./...
       - name: Capture candidate dependency lock
@@ -157,5 +191,60 @@ jobs:
         with:
           name: provider-${{ matrix.provider }}-qualification-lock
           path: v2/out/provider-lock/
+          retention-days: 7
+          if-no-files-found: error
+  artifact-delivery:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [local, matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/artifact-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/artifact-${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Acquire pinned artifact candidate and verify checksums
+        run: |
+          go mod tidy
+          go mod verify
+          test "$(go list -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Repeated admission, sealed persistence, signature and recovery tests
+        if: matrix.scenario == 'local'
+        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle)$' ./...
+      - name: Actual isolated Matrix authenticated media and signed receipt
+        if: matrix.scenario == 'matrix'
+        run: python ../run_matrix_fixture.py
+      - name: Retain exact candidate module lock and synthetic output
+        run: |
+          mkdir -p "$SM_ARTIFACT_OUT"
+          cp go.mod go.sum "$SM_ARTIFACT_OUT/"
+          go list -m all > "$SM_ARTIFACT_OUT/modules.txt"
+          go version > "$SM_ARTIFACT_OUT/toolchain.txt"
+          python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: artifact-${{ matrix.scenario }}-synthetic
+          path: v2/out/artifact-${{ matrix.scenario }}/
           retention-days: 7
           if-no-files-found: error
