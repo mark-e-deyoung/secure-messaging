@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.1'
+      - 'release/rdte-v0.2.0-alpha.2'
   workflow_dispatch:
 permissions:
   contents: read
@@ -99,4 +99,107 @@ jobs:
           name: demo-wasm-synthetic
           path: v2/out/
           retention-days: 1
+          if-no-files-found: error
+  sqlite-driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/sqlite-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          gcc --version
+      - name: Acquire candidate driver with checksum verification
+        run: |
+          go mod tidy
+          go mod verify
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Actual SQLite driver transaction and recovery suite
+        run: go test -mod=readonly -race -v -count=3 ./...
+      - name: Capture candidate dependency lock
+        run: |
+          mkdir -p ../../out/sqlite-driver
+          cp go.mod go.sum ../../out/sqlite-driver/
+          go list -m all > ../../out/sqlite-driver/modules.txt
+          go version > ../../out/sqlite-driver/toolchain.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sqlite-driver-qualification-lock
+          path: v2/out/sqlite-driver/
+          retention-days: 7
+          if-no-files-found: error
+  interop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '25.0.5.1+2'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.404'
+      - name: Verify release snapshot and toolchains
+        run: |
+          python ../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          java -version
+          dotnet --list-sdks
+          if [ "$(go env GOOS)" = windows ]; then powershell.exe -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'; else pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'; fi
+      - name: Build native service and real language clients
+        run: |
+          mkdir -p out/interop/java
+          javac -d out/interop/java clients/java/FixtureClient.java
+          (cd clients/dotnet && dotnet build -c Release -o ../../out/interop/dotnet)
+          exe=out/interop/demo
+          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
+          go build -trimpath -buildvcs=false -o "$exe" ./cmd/demo
+      - name: Three concurrent audiences and historical replay
+        run: |
+          exe=out/interop/demo
+          if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
+          python rdte/interop_probe.py "$exe"
+          cat out/interop/lifecycle.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: interop-${{ matrix.os }}-synthetic
+          path: |
+            v2/out/interop/lifecycle.json
+            v2/out/interop/server.log
+          retention-days: 7
           if-no-files-found: error

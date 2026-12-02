@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.1-rdte",
+  "release": "v0.2.0-alpha.2-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -8,44 +8,72 @@
       "git_blob": "b14369e3b266486d530a1ed219fec0ce8c2082d9"
     },
     {
-      "path": "v2/cmd/demo/main.go",
-      "git_blob": "45c0b2363b5b6de3d78f06bfc82b05db5fd163f4"
+      "path": "v2/clients/dotnet/FixtureClient.csproj",
+      "git_blob": "238f157e2e4d1865e290386b8f156d70d29c8f42"
+    },
+    {
+      "path": "v2/clients/dotnet/global.json",
+      "git_blob": "c4d05b841349fcbb00d28cbc16fb0a98ab96b7fc"
+    },
+    {
+      "path": "v2/clients/dotnet/Program.cs",
+      "git_blob": "04272aa632b5ca5fcd39f28a8c18d45a2f727261"
+    },
+    {
+      "path": "v2/clients/java/FixtureClient.java",
+      "git_blob": "e98a1eb98c4bb35aba4b4aa5ea1e64d3b84de809"
+    },
+    {
+      "path": "v2/clients/powershell/FixtureClient.ps1",
+      "git_blob": "2858f25768748d5f5fba02cc05facf6e177289dc"
     },
     {
       "path": "v2/cmd/demo/main_test.go",
       "git_blob": "da70dd41094a73a3ecf622324619425d5bda1faa"
     },
     {
-      "path": "v2/cmd/wasm/main.go",
-      "git_blob": "2f8857edf7f4b288769d7a0de7bcff37c4e6d5a3"
+      "path": "v2/cmd/demo/main.go",
+      "git_blob": "45c0b2363b5b6de3d78f06bfc82b05db5fd163f4"
     },
     {
-      "path": "v2/conformance/store.go",
-      "git_blob": "3a1d75c80c3c3854604b1a8cc2547077c4c80e21"
+      "path": "v2/cmd/wasm/main.go",
+      "git_blob": "2f8857edf7f4b288769d7a0de7bcff37c4e6d5a3"
     },
     {
       "path": "v2/conformance/store_test.go",
       "git_blob": "e2cab5fae85954c3896b0de026264297ef2c1687"
     },
     {
-      "path": "v2/core/command.go",
-      "git_blob": "770ef6e80a6f57dedf1a4d8d8fdd34f6d339c6b0"
+      "path": "v2/conformance/store.go",
+      "git_blob": "3a1d75c80c3c3854604b1a8cc2547077c4c80e21"
     },
     {
       "path": "v2/core/command_test.go",
       "git_blob": "6a7f21f563e57d763417128fb4d6f5686eae1eb9"
     },
     {
-      "path": "v2/core/core.go",
-      "git_blob": "e427f4ce7851f4b7362ec6dd089bb83ce1e26099"
+      "path": "v2/core/command.go",
+      "git_blob": "770ef6e80a6f57dedf1a4d8d8fdd34f6d339c6b0"
     },
     {
       "path": "v2/core/core_test.go",
       "git_blob": "1b9baac60603821cb8803763bd7e530d6b89f567"
     },
     {
+      "path": "v2/core/core.go",
+      "git_blob": "e427f4ce7851f4b7362ec6dd089bb83ce1e26099"
+    },
+    {
+      "path": "v2/core/ese_store_windows_test.go",
+      "git_blob": "0e73fd7b85dac286ea15ec5224d5a5a2378ce83f"
+    },
+    {
       "path": "v2/core/ese_windows_test.go",
       "git_blob": "368a88e9fd77e8636f5eae2ee3b38f44b1482b25"
+    },
+    {
+      "path": "v2/core/ese_windows.go",
+      "git_blob": "b8ff7965b3dfde6fa61cabd3904b05e63169979e"
     },
     {
       "path": "v2/core/sqlite.go",
@@ -56,12 +84,12 @@
       "git_blob": "c7be7432505587d5445e60de3191a5353ae3ad92"
     },
     {
-      "path": "v2/policy/policy.go",
-      "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
-    },
-    {
       "path": "v2/policy/policy_test.go",
       "git_blob": "488219312f077fc13d4049a7569246669247f25a"
+    },
+    {
+      "path": "v2/policy/policy.go",
+      "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
     },
     {
       "path": "v2/protocol/command-v1.schema.json",
@@ -72,8 +100,20 @@
       "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
     },
     {
+      "path": "v2/rdte/interop_probe.py",
+      "git_blob": "740ef4514e888c42822df74fdc832b20d5b54421"
+    },
+    {
       "path": "v2/rdte/sql_contract_probe.py",
       "git_blob": "20a17ef534915c454fcf0b43e16872ba6de92d22"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/go.mod",
+      "git_blob": "8552a0db891ddf61bc920bdd2bd0ad1a2883f805"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/store_test.go",
+      "git_blob": "0a12e2e810c5b56494db3fa49b2ad123e5e44c9c"
     },
     {
       "path": "v2/wasm/index.html",
@@ -84,5 +124,10 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No development history, project control/evidence records, credentials, operational endpoints or real payloads. SQLite statement probe only; ESE DDL probe only."
+  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Bounded ESE metadata fixture only; no cross-process ESE claim. SQLite driver candidate uses checksum-database verification; lockfile qualification output pending. No production transport or authorization.",
+  "qualification_dependencies": {
+    "github.com/mattn/go-sqlite3": "v1.14.53",
+    "temurin": "25.0.5.1+2",
+    "dotnet-sdk": "10.0.404"
+  }
 }
