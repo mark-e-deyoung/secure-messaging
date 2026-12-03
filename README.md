@@ -1,4 +1,4 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.15
+# Secure Messaging V2 — RDTE v0.2.0-alpha.16
 
 Sanitized, versioned synthetic qualification snapshot. No operational payloads, real credentials or production deployment. Exact admitted source blobs in RELEASE-MANIFEST.json.
 
@@ -18,3 +18,5 @@ No production default or deployment is authorized by fixture tests. No private h
 Targeted combined verification repair only. Native/SQLite/artifact independent regressions were exercised by alpha.13. Local replacements are verified against the exact admitted source manifest; external dependency graph and cache verified separately.
 
 Candidate full selected graph lock retains missing entries only from public-sumdb verified Go downloads; contradictions fail closed. No combined test inputs changed.
+
+External-only cache verification preserves original root requirements and rejects selected graph divergence. No test input changes.

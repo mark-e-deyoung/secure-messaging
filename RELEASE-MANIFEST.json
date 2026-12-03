@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.15-rdte",
+  "release": "v0.2.0-alpha.16-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -329,7 +329,7 @@
     },
     {
       "path": "v2/rdte/verify_combined_modules.py",
-      "git_blob": "0bbdbe3d0dcba5b75f64eea6ef6eb4b343c468a8"
+      "git_blob": "d9ee9abfca6d289f23d6d45eff73081e86301c0e"
     },
     {
       "path": "v2/rdte/webrtc-integration/go.mod",

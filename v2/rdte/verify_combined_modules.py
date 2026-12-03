@@ -99,8 +99,15 @@ def main():
     # modules which were checked against the Git blob manifest above.
     with tempfile.TemporaryDirectory(prefix="sm-external-verify-") as tmp:
         tmp=pathlib.Path(tmp)
-        (tmp/"go.mod").write_text("module verify-external-fixture\n\ngo 1.27.4\n\nrequire (\n"+"".join(f"\t{p} {v}\n" for p,v in sorted(external.items()))+")\n")
+        # Preserve the tidied root requirements and their indirect status.
+        # Promoting all transitive modules to roots expands the graph and
+        # invalidates the comparison. Remove only verified local modules.
+        (tmp/"go.mod").write_text((MODULE/"combined.mod").read_text())
         (tmp/"go.sum").write_text((MODULE/"combined.sum").read_text())
+        edits=[]
+        for path in sorted(EXPECTED_LOCAL):
+            edits.extend(["-droprequire="+path,"-dropreplace="+path])
+        go(["mod","edit",*edits],tmp)
         graph={m["Path"]:m["Version"] for m in objects(go(["list","-m","-json","all"],tmp)) if not m.get("Main")}
         if graph!=external:
             raise RuntimeError("external verification graph differs")
