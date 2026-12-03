@@ -14,7 +14,7 @@ import (
 // qualified database/sql driver and an isolated local database. Only caller-verified ciphertext and signed receipt bytes may be bound to
 // fixture operations; never pass plaintext or credentials.
 // Production storage encryption, schema migration and recovery are separate gates.
-type SQLite struct { db *sql.DB }
+type SQLite struct { db *sql.DB; trust *TrustUse }
 const schemaVersion = 1
 
 func NewSQLite(db *sql.DB) (*SQLite,error) {
@@ -39,9 +39,10 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
   "CREATE TABLE IF NOT EXISTS sm_lease_operations (principal TEXT NOT NULL, operation TEXT NOT NULL, request BLOB NOT NULL, PRIMARY KEY(principal,operation))",
   "CREATE TABLE IF NOT EXISTS sm_provider_effects (id TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_trust_checkpoints (scope TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sm_trust_requirement (id INTEGER PRIMARY KEY CHECK(id=1), scope TEXT NOT NULL)",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}
  if err=tx.Commit();err!=nil{return nil,err}
- return &SQLite{db},nil
+ return &SQLite{db:db},nil
 }
 
 type rowQueryer interface { QueryRowContext(context.Context,string,...any)*sql.Row }
@@ -122,6 +123,8 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  n,err:=result.RowsAffected()
  if err!=nil{return Record{},err}
  if n!=1{return Record{},fmt.Errorf("unsupported_store_schema")}
+ trustedNow,err:=s.checkTrust(ctx,tx);if err!=nil{return Record{},err}
+ if lease!=nil&&!trustedNow.IsZero(){copyLease:=*lease;copyLease.Now=trustedNow.Unix();lease=&copyLease}
 
  // A sealed submission/ack must be replayed with exactly the original bound
  // bytes. A metadata-only call cannot bypass that requirement. The higher
@@ -159,6 +162,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
   if e:=checkLeaseReplay(ctx,tx,key,lease);e!=nil{return Record{},e}
   if e:=json.Unmarshal(receipt,&r);e!=nil{return Record{},fmt.Errorf("corrupt_store_receipt: %w",e)}
   if r.ID!=cmd.ID||r.Version==0{return Record{},fmt.Errorf("corrupt_store_receipt")}
+  if _,e:=s.checkTrust(ctx,tx);e!=nil{return Record{},e}
   if e:=tx.Commit();e!=nil{return Record{},e}
   return r,nil
  }
@@ -166,7 +170,11 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  if hasBound{return Record{},ErrConflict}
  current,exists,err:=sqliteRead(ctx,tx,cmd.ID)
  if err!=nil{return Record{},err}
- if lease!=nil{if err=checkLeaseTransition(ctx,tx,cmd,current,exists,*lease);err!=nil{return Record{},err}}
+ var leaseDeadline int64
+ if lease!=nil{
+  if err=checkLeaseTransition(ctx,tx,cmd,current,exists,*lease);err!=nil{return Record{},err}
+  if claimAction(cmd.Action){leaseDeadline=lease.Request.Until}else{prior,ok,e:=readLease(ctx,tx,cmd.ID);if e!=nil{return Record{},e};if !ok{return Record{},ErrLease};leaseDeadline=prior.Expires}
+ }
  if kind==BoundProvider{if err=checkProviderAcceptance(ctx,tx,cmd.ID,data);err!=nil{return Record{},err}}
  next,err:=decide(current,exists)
  if err!=nil{return Record{},err}
@@ -180,6 +188,8 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  if lease!=nil{if err=commitLease(ctx,tx,key,cmd,next,*lease);err!=nil{return Record{},err}}
  if kind==BoundProvider{if err=commitProviderAcceptance(ctx,tx,cmd.ID,data);err!=nil{return Record{},err}}
  if _,err=tx.ExecContext(ctx,"INSERT INTO sm_receipts(principal,operation,command,result) VALUES(?,?,?,?)",key.Principal,key.Operation,cb,rb);err!=nil{return Record{},err}
+ finalNow,err:=s.checkTrust(ctx,tx);if err!=nil{return Record{},err}
+ if leaseDeadline>0&&!finalNow.IsZero()&&finalNow.Unix()>=leaseDeadline{return Record{},ErrLease}
  if err=tx.Commit();err!=nil{return Record{},err}
  return next,nil
 }

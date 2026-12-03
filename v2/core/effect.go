@@ -90,6 +90,7 @@ func(s *SQLite)effectMutation(id,owner string,fence uint64,now time.Time,scope s
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return ProviderEffect{},err};defer tx.Rollback()
  result,err:=tx.ExecContext(ctx,"UPDATE sm_schema SET version=version WHERE id=1 AND version=?",schemaVersion)
  if err!=nil{return ProviderEffect{},err};n,err:=result.RowsAffected();if err!=nil||n!=1{return ProviderEffect{},ErrEffect}
+ trustedNow,err:=s.checkTrust(ctx,tx);if err!=nil{return ProviderEffect{},err};if !trustedNow.IsZero(){now=trustedNow}
  r,ok,err:=sqliteRead(ctx,tx,id);if err!=nil{return ProviderEffect{},err}
  if !ok||r.State!=Sending||r.Version!=fence{return ProviderEffect{},ErrLease}
  lease,ok,err:=readLease(ctx,tx,id);if err!=nil{return ProviderEffect{},err}
@@ -103,6 +104,7 @@ func(s *SQLite)effectMutation(id,owner string,fence uint64,now time.Time,scope s
  next,err:=mutate(current,exists);if err!=nil{return ProviderEffect{},err}
  if next.ID!=current.ID||next.Message!=id||next.Scope!=scope||next.PacketSHA256!=packet{return ProviderEffect{},ErrEffect}
  if !exists||next!=current{if err=writeEffect(ctx,tx,next);err!=nil{return ProviderEffect{},err}}
+ if _,err=s.checkTrust(ctx,tx);err!=nil{return ProviderEffect{},err}
  if err=tx.Commit();err!=nil{return ProviderEffect{},err};return next,nil
 }
 func(s *SQLite)PrepareFixtureEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){

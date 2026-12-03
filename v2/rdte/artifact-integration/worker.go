@@ -60,9 +60,10 @@ func (s Service) authorizeWorker(permit SignedWorkerGrant,request SignedWorkerCo
  return owner,raw,nil
 }
 func(s Service) ApplyWorker(permit SignedWorkerGrant,request SignedWorkerCommand,now time.Time)(core.Record,error){
- owner,_,err:=s.authorizeWorker(permit,request,now);if err!=nil{return core.Record{},err}
+ owner,raw,err:=s.authorizeWorker(permit,request,now);if err!=nil{return core.Record{},err}
  c:=request.Body
  if c.Action=="effect"||c.Action=="sent"{return core.Record{},errDenied}
+ secured,err:=s.guardedStore(raw,&permit.Body,now);if err!=nil{return core.Record{},err};s.Store=secured
  cmd:=core.Command{ID:c.Message,OpID:c.OpID,Action:c.Action,Expected:c.Expected}
  store,err:=s.Store.BindFixtureLease(cmd,core.LeaseRequest{Owner:owner,Fence:c.Fence,Until:c.Until},now)
  if err!=nil{return core.Record{},err}
@@ -72,6 +73,7 @@ func(s Service) EffectPacket(permit SignedWorkerGrant,request SignedWorkerComman
  owner,raw,err:=s.authorizeWorker(permit,request,now);if err!=nil{return nil,err}
  c:=request.Body
  if c.Action!="effect"{return nil,errDenied}
+ secured,err:=s.guardedStore(raw,&permit.Body,now);if err!=nil{return nil,err};s.Store=secured
  observed,err:=s.Store.ReadLeasedFixtureData(c.Message,owner,c.Fence,now)
  if err!=nil{return nil,err}
  if digest(observed)!=digest(raw){return nil,errDenied}

@@ -5,6 +5,7 @@ network namespace. No host port, federation, public registration, or external
 network access is available during the server/test phase.
 """
 import os
+import sys
 import pathlib
 import secrets
 import subprocess
@@ -59,6 +60,13 @@ def diagnose():
 
 
 def main():
+    # Fixed independent profiles; do not accept arbitrary test paths or commands.
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee]")
+    scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
+    module="artifact-integration" if scenario=="artifact" else "matrix-e2ee-integration"
+    test_name="TestMatrixArtifactDelivery" if scenario=="artifact" else "TestNativeMatrixRoomEncryption"
+    expected=EXPECTED_OUTPUTS if scenario=="artifact" else {"matrix-e2ee-summary.json"}
     env = os.environ.copy()
     host_output = pathlib.Path(env["SM_ARTIFACT_OUT"]).resolve()
     volume = NAME + "-data"
@@ -82,7 +90,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
         # fixture image must support the binary's CGO/race runtime; if not, fail
         # the gate, rather than silently dropping the race detector.
         run(["go","test","-mod=readonly","-race","-c","-o",str(binary),"."],
-            cwd=ROOT/"artifact-integration",env=env)
+            cwd=ROOT/module,env=env)
         try:
             run(["docker","pull",IMAGE])
             run(["docker","volume","create",volume],quiet=True)
@@ -118,12 +126,12 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                         "SM_MATRIX_RECIPIENT_PASSWORD","SM_MATRIX_OUTSIDER_PASSWORD"):
                 flags.extend(["-e",key])
             run(["docker","exec","--user","65534:65534",*flags,NAME,"/tmp/sm-fixture.test",
-                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^TestMatrixArtifactDelivery$"],env=env)
+                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env)
             host_output.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="sm-matrix-output-") as out:
                 run(["docker","cp",NAME+":"+OUTPUT+"/.",out],quiet=True)
                 paths=list(pathlib.Path(out).iterdir())
-                if {p.name for p in paths} != EXPECTED_OUTPUTS or any(not p.is_file() or p.is_symlink() for p in paths):
+                if {p.name for p in paths} != expected or any(not p.is_file() or p.is_symlink() for p in paths):
                     raise RuntimeError("unexpected synthetic artifact outputs")
                 for path in paths:
                     (host_output/path.name).write_bytes(path.read_bytes())

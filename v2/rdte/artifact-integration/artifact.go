@@ -184,10 +184,11 @@ func VerifyReceipt(t Trust,raw,proof []byte,now time.Time)error{
   b.Issued<g.NotBefore||b.Issued>=g.Expires||b.Issued>now.Unix(){return errDenied}
  return nil
 }
-type Service struct { Store *core.SQLite; Trust Trust }
+type Service struct { Store *core.SQLite; Trust Trust; Registry *RegistryGate }
 func(s Service) Submit(raw []byte,op string,now time.Time)(core.Record,error){
  p,err:=Validate(s.Trust,raw,now);if err!=nil{return core.Record{},err}
  if s.Store==nil{return core.Record{},errDenied}
+ secured,err:=s.guardedStore(raw,nil,now);if err!=nil{return core.Record{},err};s.Store=secured
  cmd:=core.Command{ID:p.Manifest.Message,OpID:op,Action:"submit",Expected:0}
  bound,err:=s.Store.BindFixtureData(cmd,core.BoundSealed,raw);if err!=nil{return core.Record{},err}
  return (core.Engine{Store:bound}).Apply(senderPrincipal,cmd)
@@ -203,6 +204,7 @@ func(s Service) stored(id string,now time.Time)([]byte,error){
 func(s Service) Ack(id,op string,version uint64,proof []byte,now time.Time)(core.Record,error){
  raw,err:=s.stored(id,now);if err!=nil{return core.Record{},err}
  if err=VerifyReceipt(s.Trust,raw,proof,now);err!=nil{return core.Record{},err}
+ secured,err:=s.guardedStore(raw,nil,now);if err!=nil{return core.Record{},err};s.Store=secured
  cmd:=core.Command{ID:id,OpID:op,Action:"ack",Expected:version}
  bound,err:=s.Store.BindFixtureData(cmd,core.BoundReceipt,proof);if err!=nil{return core.Record{},err}
  return (core.Engine{Store:bound}).Apply(recipientPrincipal,cmd)
@@ -212,5 +214,6 @@ func(s Service) Complete(id,op string,version uint64,now time.Time)(core.Record,
  proof,ok,err:=s.Store.ReadBoundData(id,core.BoundReceipt)
  if err!=nil{return core.Record{},err};if !ok{return core.Record{},errDenied}
  if err=VerifyReceipt(s.Trust,raw,proof,now);err!=nil{return core.Record{},err}
+ secured,err:=s.guardedStore(raw,nil,now);if err!=nil{return core.Record{},err};s.Store=secured
  return (core.Engine{Store:s.Store}).Apply(recipientPrincipal,core.Command{ID:id,OpID:op,Action:"complete",Expected:version})
 }

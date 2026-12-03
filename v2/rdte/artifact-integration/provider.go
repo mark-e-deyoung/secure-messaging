@@ -23,9 +23,10 @@ type ProviderObservation struct {
 }
 type SignedProviderObservation struct { Body ProviderObservation; Signature []byte }
 func validScope(s string)bool{if len(s)!=64||strings.ToLower(s)!=s{return false};_,err:=hex.DecodeString(s);return err==nil}
-func(s Service)providerOwner(p SignedWorkerGrant,c SignedWorkerCommand,now time.Time)(string,error){
- owner,_,err:=s.authorizeWorker(p,c,now)
+func(s *Service)providerOwner(p SignedWorkerGrant,c SignedWorkerCommand,now time.Time)(string,error){
+ owner,raw,err:=s.authorizeWorker(p,c,now)
  if err!=nil{return "",err};if c.Body.Action!="effect"{return "",errDenied}
+ secured,err:=s.guardedStore(raw,&p.Body,now);if err!=nil{return "",err};s.Store=secured
  return owner,nil
 }
 func(s Service)PrepareProviderEffect(p SignedWorkerGrant,c SignedWorkerCommand,now time.Time)(core.ProviderEffect,error){
@@ -62,8 +63,9 @@ func(s Service)PrepareProviderPublish(p SignedWorkerGrant,c SignedWorkerCommand,
  return s.Store.PrepareFixturePublish(c.Body.Message,owner,c.Body.Fence,now,p.Body.ProviderScope)
 }
 func(s Service)AcceptProvider(p SignedWorkerGrant,c SignedWorkerCommand,o SignedProviderObservation,now time.Time)(core.Record,error){
- owner,_,err:=s.authorizeWorker(p,c,now);if err!=nil{return core.Record{},err}
+ owner,packet,err:=s.authorizeWorker(p,c,now);if err!=nil{return core.Record{},err}
  if c.Body.Action!="sent"{return core.Record{},errDenied}
+ secured,err:=s.guardedStore(packet,&p.Body,now);if err!=nil{return core.Record{},err};s.Store=secured
  e,ok,err:=s.Store.ReadFixtureEffect(c.Body.Message);if err!=nil{return core.Record{},err}
  if !ok||o.Body.Media!=e.Media||o.Body.RemoteID==""||s.verifyObservation(p,e,o,"event_verified",now)!=nil{return core.Record{},errDenied}
  raw,err:=canonical(o);if err!=nil{return core.Record{},err}

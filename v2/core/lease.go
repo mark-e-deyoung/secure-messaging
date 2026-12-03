@@ -71,6 +71,7 @@ func checkLeaseTransition(ctx context.Context,tx *sql.Tx,cmd Command,record Reco
  l,ok,err:=readLease(ctx,tx,cmd.ID)
  if err!=nil{return err}
  req:=in.Request
+ if claimAction(cmd.Action)&&(req.Until<=in.Now||req.Until-in.Now>maxLeaseSeconds){return ErrLease}
  switch cmd.Action{
  case "start":
   if ok||(record.State!=Accepted&&record.State!=Deferred){return ErrLease}
@@ -103,15 +104,21 @@ func(s *SQLite)ReadLeasedFixtureData(id,owner string,fence uint64,now time.Time)
  if !validID(id)||!validID(owner)||fence==0||fence>MaxVersion||now.IsZero()||now.Unix()<=0{return nil,ErrInput}
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
  defer cancel()
- tx,err:=s.db.BeginTx(ctx,&sql.TxOptions{ReadOnly:true})
+ tx,err:=s.db.BeginTx(ctx,nil)
  if err!=nil{return nil,err}
  defer tx.Rollback()
+ // Serialize access against revocation/checkpoint updates. A guarded read
+ // also persists the trusted-time high-water mark.
+ result,err:=tx.ExecContext(ctx,"UPDATE sm_schema SET version=version WHERE id=1 AND version=?",schemaVersion)
+ if err!=nil{return nil,err};n,err:=result.RowsAffected();if err!=nil||n!=1{return nil,ErrTrustRollback}
+ trustedNow,err:=s.checkTrust(ctx,tx);if err!=nil{return nil,err};if !trustedNow.IsZero(){now=trustedNow}
  r,ok,err:=sqliteRead(ctx,tx,id);if err!=nil{return nil,err}
  if !ok||r.State!=Sending||r.Version!=fence{return nil,ErrLease}
  l,ok,err:=readLease(ctx,tx,id);if err!=nil{return nil,err}
  if !ok||l.Owner!=owner||l.Fence!=fence||now.Unix()>=l.Expires{return nil,ErrLease}
  raw,ok,err:=readBound(ctx,tx,id,BoundSealed)
  if err!=nil{return nil,err};if !ok{return nil,ErrLease}
+ if _,err=s.checkTrust(ctx,tx);err!=nil{return nil,err}
  if err=tx.Commit();err!=nil{return nil,err}
  return raw,nil
 }

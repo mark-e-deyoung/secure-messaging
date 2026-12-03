@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.7-rdte",
+  "release": "v0.2.0-alpha.8-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -65,7 +65,7 @@
     },
     {
       "path": "v2/core/effect.go",
-      "git_blob": "7bd93996effc221cfc1c91ce5a22782a8f4bb0c2"
+      "git_blob": "ea215679bdf5382f0b0b5bcf6e662e2f2bd2b1de"
     },
     {
       "path": "v2/core/ese_bound_windows.go",
@@ -93,15 +93,19 @@
     },
     {
       "path": "v2/core/lease.go",
-      "git_blob": "b4e8ed82fe1f6dbd7725f15ac8297928a39256a1"
+      "git_blob": "325d80bea09dd18da6116d08d79dce1dbe57f06c"
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "04e150141d526f91f16a8aa578f5d416ea80f829"
+      "git_blob": "a3d21c796bd3df49225009c970ed590ab81db33c"
     },
     {
       "path": "v2/core/trust_checkpoint.go",
       "git_blob": "cabf256c816bbb8f5c2d436eaa1732768bbdb7eb"
+    },
+    {
+      "path": "v2/core/trust_gate.go",
+      "git_blob": "f4f0983e22dad125147aaf714030642f16499709"
     },
     {
       "path": "v2/go.mod",
@@ -117,7 +121,7 @@
     },
     {
       "path": "v2/policy/registry.go",
-      "git_blob": "27dc12880f64790d7ac70fd7392c55d5417e7511"
+      "git_blob": "8b958086483389a2280db9869cdc62f55fafe9af"
     },
     {
       "path": "v2/protocol/command-v1.schema.json",
@@ -133,7 +137,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/artifact.go",
-      "git_blob": "df514d54a5cc348553c4d497c3da37c36fd1a74f"
+      "git_blob": "c25558f9a48a49ba96fb6093d6fdd8f34d43db59"
     },
     {
       "path": "v2/rdte/artifact-integration/ese_artifact_windows_test.go",
@@ -157,7 +161,15 @@
     },
     {
       "path": "v2/rdte/artifact-integration/provider.go",
-      "git_blob": "82f657c858791ee4fec7307ba934b06d5185818f"
+      "git_blob": "2dd939cc960e3dccdbb3a5a0a92a98298cd0b7fb"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/registry_gate_test.go",
+      "git_blob": "ecd4af336870d90bb4bb6626d7f7eb1d0c22b02e"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/registry_gate.go",
+      "git_blob": "587715381dc24dbb47aaa6932950d1cdfed54149"
     },
     {
       "path": "v2/rdte/artifact-integration/worker_test.go",
@@ -165,7 +177,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/worker.go",
-      "git_blob": "0d002817071761f03f998c7a79f2a02d37ac4e05"
+      "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
       "path": "v2/rdte/install_temurin.py",
@@ -174,6 +186,14 @@
     {
       "path": "v2/rdte/interop_probe.py",
       "git_blob": "740ef4514e888c42822df74fdc832b20d5b54421"
+    },
+    {
+      "path": "v2/rdte/matrix-e2ee-integration/go.mod",
+      "git_blob": "8d91d986f35cd3550adcc3128df0983a171289ab"
+    },
+    {
+      "path": "v2/rdte/matrix-e2ee-integration/room_test.go",
+      "git_blob": "5ec514d426089b430f87d5633ae01af647ed05c9"
     },
     {
       "path": "v2/rdte/nostr-integration/go.mod",
@@ -193,7 +213,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "be342e77e5197fa49d8f6c011ad000289d20e08f"
+      "git_blob": "cc842849ae4bf4e953530dd11270098f7a239a54"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -228,6 +248,10 @@
       "git_blob": "0a12e2e810c5b56494db3fa49b2ad123e5e44c9c"
     },
     {
+      "path": "v2/rdte/sqlite-integration/trust_gate_test.go",
+      "git_blob": "3bf0161df693a61b6ad792dd2d015785171cc347"
+    },
+    {
       "path": "v2/rdte/webrtc-integration/go.mod",
       "git_blob": "18aebfe33ef236f974e9ad76e7724c32be793184"
     },
@@ -248,7 +272,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No private project history, work ledger, private dependencies, real credentials or operational data. Synthetic provider observation and trust checkpoint only, not production credential issuance or native Matrix room E2EE. ESE sealed admission only, no ESE delivery parity. No exactly-once remote effect claim.",
+  "excluded": "No private project history, work ledger, private dependencies, real credentials or operational data. Synthetic pinned registry and direct Matrix device enrollment only; no production trust, durable crypto store or production SDK. No exactly-once remote effect claim.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
@@ -258,6 +282,7 @@
     "fiatjaf.com/nostr": "v0.0.0-20261101164043-96f89895a4b2",
     "filippo.io/age": "v1.4.0",
     "synapse": "matrixdotorg/synapse@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525",
-    "github.com/coder/websocket": "v1.8.13"
+    "github.com/coder/websocket": "v1.8.13",
+    "maunium.net/go/mautrix": "v0.33.0"
   }
 }

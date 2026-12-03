@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.7'
+      - 'release/rdte-v0.2.0-alpha.8'
   workflow_dispatch:
 permissions:
   contents: read
@@ -232,7 +232,7 @@ jobs:
           test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
       - name: Repeated admission, sealed persistence, signature and recovery tests
         if: matrix.scenario == 'local'
-        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery)$' ./...
+        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery)$' ./...
       - name: Actual isolated Matrix authenticated media and signed receipt
         if: matrix.scenario == 'matrix'
         run: python ../run_matrix_fixture.py
@@ -281,3 +281,49 @@ jobs:
           git diff --exit-code -- go.mod go.sum
       - name: Actual native ESE encrypted artifact admission and reopen
         run: go test -mod=readonly -v -count=2 -timeout=120s -run '^TestESEEncryptedArtifactAdmission$' .
+  matrix-native-e2ee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/matrix-e2ee-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/matrix-e2ee
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Acquire pinned SDK candidate and verify checksums
+        run: |
+          go mod tidy
+          go mod verify
+          test "$(go list -m -f '{{.Version}}' maunium.net/go/mautrix)" = v0.33.0
+      - name: Native encrypted Matrix room and exact device pins
+        run: python ../run_matrix_fixture.py e2ee
+      - name: Capture candidate lock and synthetic evidence
+        run: |
+          mkdir -p "$SM_ARTIFACT_OUT"
+          cp go.mod go.sum "$SM_ARTIFACT_OUT/"
+          go list -m all > "$SM_ARTIFACT_OUT/modules.txt"
+          go version > "$SM_ARTIFACT_OUT/toolchain.txt"
+          python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: matrix-native-e2ee-qualification
+          path: v2/out/matrix-e2ee/
+          retention-days: 7
+          if-no-files-found: error
