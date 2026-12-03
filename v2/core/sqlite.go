@@ -15,7 +15,9 @@ import (
 // fixture operations; never pass plaintext or credentials.
 // Production storage encryption, schema migration and recovery are separate gates.
 type SQLite struct { db *sql.DB; trust *TrustUse }
-const schemaVersion = 1
+// Version 2 refuses legacy readers: native staged publications must not be
+// downgraded into the old metadata-only publish path. Migration is separate.
+const schemaVersion = 2
 
 func NewSQLite(db *sql.DB) (*SQLite,error) {
  if db==nil {return nil,ErrInput}
@@ -26,7 +28,7 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
  defer tx.Rollback()
  for _,q:=range []string{
   "CREATE TABLE IF NOT EXISTS sm_schema (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL)",
-  "INSERT INTO sm_schema(id,version) VALUES(1,1) ON CONFLICT(id) DO NOTHING",
+  "INSERT INTO sm_schema(id,version) VALUES(1,2) ON CONFLICT(id) DO NOTHING",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}
  var version int
  if err=tx.QueryRowContext(ctx,"SELECT version FROM sm_schema WHERE id=1").Scan(&version);err!=nil{return nil,err}
@@ -38,6 +40,7 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
   "CREATE TABLE IF NOT EXISTS sm_worker_leases (id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, fence INTEGER NOT NULL, expires INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_lease_operations (principal TEXT NOT NULL, operation TEXT NOT NULL, request BLOB NOT NULL, PRIMARY KEY(principal,operation))",
   "CREATE TABLE IF NOT EXISTS sm_provider_effects (id TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sm_wire_events (id TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_trust_checkpoints (scope TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_trust_requirement (id INTEGER PRIMARY KEY CHECK(id=1), scope TEXT NOT NULL)",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}

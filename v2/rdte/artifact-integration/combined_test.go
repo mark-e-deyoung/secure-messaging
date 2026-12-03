@@ -1,0 +1,148 @@
+//go:build goolm && combined
+
+package artifactintegration
+
+import (
+ "bytes"
+ "context"
+ "crypto/ed25519"
+ "encoding/json"
+ "net/url"
+ "os"
+ "path/filepath"
+ "reflect"
+ "testing"
+ "time"
+
+ "github.com/mark-e-deyoung/secure-messaging/v2/core"
+ "github.com/mark-e-deyoung/secure-messaging/v2/policy"
+ "maunium.net/go/mautrix/crypto/olm"
+ "maunium.net/go/mautrix/id"
+ mf "secure-messaging-matrix-e2ee-rdte/fixture"
+)
+
+// Exact HTTP body, no implicit SDK encryption or serialization on replay.
+func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
+ t.Helper()
+ status,raw,err:=matrixCall("PUT",roomPath(room)+"/send/m.room.encrypted/"+url.PathEscape(txn),u.Token,"application/json",wire)
+ must(t,err)
+ var result struct{EventID string `json:"event_id"`}
+ if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
+ return result.EventID
+}
+func TestCombinedNativeArtifactDelivery(t *testing.T){
+ if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
+ if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
+ ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
+ a,b,room,pins:=mf.OpenPair(t,ctx)
+ ap,bp:=pins[0],pins[1]
+ au:=matrixUser{string(a.Client.UserID),a.Client.AccessToken,string(a.Client.DeviceID)}
+ bu:=matrixUser{string(b.Client.UserID),b.Client.AccessToken,string(b.Client.DeviceID)}
+ f:=newFixture(t)
+ plain:=bytes.Repeat([]byte("synthetic-combined-artifact-marker\n"),4096)
+ raw,err:=Seal(f.trust,f.grant,f.sender,bytes.NewReader(plain),f.now);must(t,err)
+ path:=filepath.Join(t.TempDir(),"combined.sqlite")
+ db,store:=openStore(t,path)
+ pub,priv:=key(t)
+ clock:=func()time.Time{return f.now}
+ verifier:=policy.RegistryVerifier{Registry:"synthetic-native-registry",Issuer:pub,Checkpoints:store}
+ snapshot:=policy.RegistrySnapshot{Registry:verifier.Registry,Audience:policy.RegistryAudience,Epoch:1,NotBefore:f.now.Add(-time.Second).Unix(),Expires:f.now.Add(4*time.Minute).Unix()}
+ signed:=func()policy.SignedRegistrySnapshot{
+  raw,err:=policy.RegistrySigningBytes(snapshot);must(t,err)
+  return policy.SignedRegistrySnapshot{Body:snapshot,Signature:ed25519.Sign(priv,raw)}
+ }
+ one:=signed()
+ guard,err:=verifier.Authorize(one,[]string{"grant:"+f.grant.Body.ID},clock);must(t,err)
+ must(t,store.RequireFixtureTrust(guard.Scope))
+ svc:=Service{Store:store,Trust:f.trust,Registry:&RegistryGate{Verifier:verifier,Snapshot:one,Clock:clock}}
+ msg:=f.grant.Body.Message
+ r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
+ scope,err:=hashValue([]string{matrixOrigin,au.ID,au.Device,room.String(),bu.ID,bu.Device,string(ap.SigningKey),string(ap.IdentityKey),string(bp.SigningKey),string(bp.IdentityKey),core.WireNativeMatrix,digest([]byte(au.Token))});must(t,err)
+ w:=newScopedWorker(t,f,"native-worker",scope)
+ r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
+ effect:=w.command(t,"effect","effect",2,2,0)
+ intent,err:=svc.PrepareEncryptedProviderEffect(w.Permit,effect,f.now);must(t,err)
+ if _,err=svc.PrepareProviderEffect(w.Permit,effect,f.now);err==nil{t.Fatal("native effect downgraded")}
+ reserved,stored,err:=svc.ReserveProviderUpload(w.Permit,effect,f.now);must(t,err)
+ mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"upload trust")
+ uri:=uploadCiphertext(t,au,stored)
+ observed:=downloadCiphertext(t,bu,uri)
+ if !bytes.Equal(observed,stored){t.Fatal("media observation mismatch")}
+ ready,err:=svc.RecordProviderMedia(w.Permit,effect,observerProof(t,f,reserved,uri,"","media_verified",f.now),f.now);must(t,err)
+ if ready.ID!=intent.ID{t.Fatal("effect changed")}
+ if _,err=svc.PrepareProviderPublish(w.Permit,effect,f.now);err==nil{t.Fatal("native publish bypassed staging")}
+ content:=struct{Message,URI,PacketSHA256,EffectID string}{msg,uri,digest(stored),intent.ID}
+ clear,err:=canonical(content);must(t,err)
+ proposed:=mf.Encrypt(t,ctx,a,room,pins,string(clear))
+ staged,err:=svc.StageEncryptedProviderPublish(w.Permit,effect,proposed,f.now);must(t,err)
+ if staged.WireSHA256!=digest(proposed){t.Fatal("wire digest mismatch")}
+ // A new encryption of the same logical content cannot replace committed bytes.
+ changed:=append([]byte(nil),proposed...);changed[len(changed)-1]^=1
+ if _,err=svc.StageEncryptedProviderPublish(w.Permit,effect,changed,f.now);err!=core.ErrConflict{t.Fatalf("changed ciphertext: %v",err)}
+ // Reopen before dispatch, then lose the first recorded response.
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+ pending,wire,err:=svc.RecoverEncryptedProviderPublish(w.Permit,effect,f.now);must(t,err)
+ if pending!=staged||!bytes.Equal(wire,proposed){t.Fatal("staged bytes changed")}
+ mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"publish trust")
+ eid:=publishStaged(t,au,room.String(),pending.ID,wire)
+ // Commit revocation after external send and before local acceptance.
+ // The former worker cannot recover or publish again.
+ snapshot.Epoch=2;snapshot.Revoked=[]string{"grant:"+w.Permit.Body.ID}
+ two:=signed();verifier.Checkpoints=store
+ if err=verifier.Observe(two,snapshot.Revoked,f.now);err!=policy.ErrRegistryDenied{t.Fatalf("revocation: %v",err)}
+ svc.Registry=&RegistryGate{Verifier:verifier,Snapshot:two,Clock:clock}
+ if _,_,err=svc.RecoverEncryptedProviderPublish(w.Permit,effect,f.now);err==nil{t.Fatal("revoked replay allowed")}
+ must(t,db.Close());_,store=openStore(t,path);svc.Store=store
+ f.now=f.now.Add(60*time.Second)
+ replacement:=newScopedWorker(t,f,"native-replacement",scope)
+ r,err=svc.ApplyWorker(replacement.Permit,replacement.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
+ effect=replacement.command(t,"recover","effect",3,3,0)
+ recovered,replayWire,err:=svc.RecoverEncryptedProviderPublish(replacement.Permit,effect,f.now);must(t,err)
+ if recovered!=staged||!bytes.Equal(replayWire,proposed){t.Fatal("recovered ciphertext mismatch")}
+ mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"replay trust")
+ if replay:=publishStaged(t,au,room.String(),recovered.ID,replayWire);replay!=eid{t.Fatal("provider event replay changed ID")}
+ // Recipient observes the actual native encrypted event. Server JSON order
+ // may differ: compare complete decoded content, including ciphertext, and
+ // bind the digest of the exact staged outbound bytes in the verifier proof.
+ remote:=receiveEvent(t,bu,room.String(),eid,"m.room.encrypted",au.ID)
+ var expected,actual map[string]any
+ must(t,json.Unmarshal(replayWire,&expected));must(t,json.Unmarshal(remote.Content,&actual))
+ if !reflect.DeepEqual(expected,actual)||bytes.Contains(remote.Content,[]byte(uri)){t.Fatal("wire content or confidentiality mismatch")}
+ ev:=mf.GetEncrypted(t,ctx,b,room,id.EventID(eid),ap.UserID,string(clear))
+ decodedBody:=mf.Decrypt(t,ctx,b,room,ev,ap)
+ var ref struct{Message,URI,PacketSHA256,EffectID string}
+ must(t,json.Unmarshal([]byte(decodedBody),&ref))
+ if ref!=content{t.Fatal("decrypted locator mismatch")}
+ received:=downloadCiphertext(t,bu,ref.URI)
+ if !bytes.Equal(received,stored){t.Fatal("sealed packet mismatch")}
+ proof:=observerProof(t,f,recovered,ref.URI,eid,"event_verified",f.now)
+ wrong:=proof;wrong.Body.WireSHA256=digest([]byte("different"));wrong.Signature,err=sign(f.observer,"provider-observation",wrong.Body);must(t,err)
+ finish:=replacement.command(t,"sent","sent",3,3,0)
+ if _,err=svc.AcceptProvider(replacement.Permit,finish,wrong,f.now);err==nil{t.Fatal("wrong wire digest accepted")}
+ r,err=svc.AcceptProvider(replacement.Permit,finish,proof,f.now);checkState(t,r,err,core.Sent,4)
+ decoded,receipt,err:=Receive(f.trust,received,f.identity,f.recipient,f.now);must(t,err)
+ if !bytes.Equal(decoded,plain){t.Fatal("artifact decryption mismatch")}
+ // Recipient receipt is encrypted in native room; durable staging of the
+ // return receipt itself remains a separate recovery qualification gate.
+ receiptBody,err:=canonical(struct{Proof []byte}{receipt});must(t,err)
+ rid:=mf.Send(t,ctx,b,room,pins,string(receiptBody),"receipt-"+recovered.ID)
+ ack:=mf.GetEncrypted(t,ctx,a,room,rid,bp.UserID,string(receiptBody))
+ ackBody:=mf.Decrypt(t,ctx,a,room,ack,bp)
+ var signedAck struct{Proof []byte}
+ must(t,json.Unmarshal([]byte(ackBody),&signedAck))
+ r,err=svc.Ack(msg,"ack",4,signedAck.Proof,f.now);checkState(t,r,err,core.Acked,5)
+ r,err=svc.Complete(msg,"complete",5,f.now);checkState(t,r,err,core.Completed,6)
+ extra:=mf.Login(t,ctx,"recipient","FIXTURE-E2EE-UNVERIFIED")
+ extra.Sync(t,ctx)
+ if mf.CheckRoom(ctx,a,room,pins)==nil{t.Fatal("unapproved device accepted")}
+ old:=mf.GetEncrypted(t,ctx,extra,room,id.EventID(eid),ap.UserID,string(clear))
+ if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
+ if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
+  must(t,os.MkdirAll(out,0700))
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":false},"","  ");must(t,err)
+  must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
+  must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
+  must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
+ }
+ t.Log("actual guarded native Matrix E2EE + age artifact, durable exact wire replay, revoked worker reclaim and encrypted verified receipt PASS")
+}

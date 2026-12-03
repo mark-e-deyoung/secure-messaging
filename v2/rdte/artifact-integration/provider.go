@@ -18,6 +18,7 @@ type ProviderObservation struct {
  PacketSHA256 string
  Media string
  RemoteID string
+ WireSHA256 string `json:",omitempty"`
  Outcome string
  Issued int64
 }
@@ -49,7 +50,7 @@ func(s Service)verifyObservation(p SignedWorkerGrant,e core.ProviderEffect,o Sig
   digest(s.Trust.Observer)==digest(s.Trust.Sender)||digest(s.Trust.Observer)==digest(s.Trust.Recipient)||
   !verify(s.Trust.Observer,"provider-observation",b,o.Signature)||
   b.EffectID!=e.ID||b.Scope!=p.Body.ProviderScope||b.Scope!=e.Scope||b.PacketSHA256!=e.PacketSHA256||
-  b.Outcome!=outcome||b.Issued<p.Body.NotBefore||b.Issued>now.Unix()||b.Issued>=p.Body.Expires{return errDenied}
+  b.WireSHA256!=e.WireSHA256||b.Outcome!=outcome||b.Issued<p.Body.NotBefore||b.Issued>now.Unix()||b.Issued>=p.Body.Expires{return errDenied}
  return nil
 }
 func(s Service)RecordProviderMedia(p SignedWorkerGrant,c SignedWorkerCommand,o SignedProviderObservation,now time.Time)(core.ProviderEffect,error){
@@ -69,7 +70,7 @@ func(s Service)AcceptProvider(p SignedWorkerGrant,c SignedWorkerCommand,o Signed
  e,ok,err:=s.Store.ReadFixtureEffect(c.Body.Message);if err!=nil{return core.Record{},err}
  if !ok||o.Body.Media!=e.Media||o.Body.RemoteID==""||s.verifyObservation(p,e,o,"event_verified",now)!=nil{return core.Record{},errDenied}
  raw,err:=canonical(o);if err!=nil{return core.Record{},err}
- a:=core.ProviderAcceptance{EffectID:e.ID,Scope:e.Scope,PacketSHA256:e.PacketSHA256,Media:e.Media,RemoteID:o.Body.RemoteID,Observation:raw}
+ a:=core.ProviderAcceptance{EffectID:e.ID,Scope:e.Scope,PacketSHA256:e.PacketSHA256,Media:e.Media,RemoteID:o.Body.RemoteID,Observation:raw,WireSHA256:o.Body.WireSHA256}
  cmd:=core.Command{ID:c.Body.Message,OpID:c.Body.OpID,Action:c.Body.Action,Expected:c.Body.Expected}
  bound,err:=s.Store.BindFixtureAcceptance(cmd,core.LeaseRequest{Owner:owner,Fence:c.Body.Fence},now,a);if err!=nil{return core.Record{},err}
  return (core.Engine{Store:bound}).Apply(workerPrincipal,cmd)

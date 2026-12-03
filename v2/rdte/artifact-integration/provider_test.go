@@ -12,7 +12,7 @@ import (
 
 func observerProof(t *testing.T,f fixture,e core.ProviderEffect,media,remote,outcome string,now time.Time)SignedProviderObservation{
  t.Helper()
- b:=ProviderObservation{EffectID:e.ID,Scope:e.Scope,PacketSHA256:e.PacketSHA256,Media:media,RemoteID:remote,Outcome:outcome,Issued:now.Unix()}
+ b:=ProviderObservation{EffectID:e.ID,Scope:e.Scope,PacketSHA256:e.PacketSHA256,Media:media,RemoteID:remote,WireSHA256:e.WireSHA256,Outcome:outcome,Issued:now.Unix()}
  sig,err:=sign(f.observer,"provider-observation",b);must(t,err)
  return SignedProviderObservation{b,sig}
 }
