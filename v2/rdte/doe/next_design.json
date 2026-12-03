@@ -1,0 +1,84 @@
+{
+  "version": "sm-doe-002-003",
+  "seed": 261204,
+  "blocks": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "fixed": {
+    "go": "go1.27.4",
+    "runner": "ubuntu-latest",
+    "race": false,
+    "workload": "synthetic only",
+    "storage": "WAL; FULL; immediate; two independent handles; 2 connections per handle; mandatory signed registry; fixed synthetic clock; queue capacity 8; closed-loop callers",
+    "crypto": "same age and signature verification; ephemeral keys per worker; no enrollment in timing"
+  },
+  "tracks": {
+    "writer": {
+      "operations": 128,
+      "factors": [
+        {
+          "name": "queue",
+          "levels": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "concurrency",
+          "levels": [
+            1,
+            2,
+            4,
+            8
+          ]
+        },
+        {
+          "name": "bytes",
+          "levels": [
+            4096,
+            262144
+          ]
+        }
+      ],
+      "cpu": 2
+    },
+    "cryptoscale": {
+      "operations": 64,
+      "factors": [
+        {
+          "name": "concurrency",
+          "levels": [
+            1,
+            2,
+            4,
+            8
+          ]
+        },
+        {
+          "name": "cpu",
+          "levels": [
+            1,
+            2,
+            4
+          ]
+        },
+        {
+          "name": "bytes",
+          "levels": [
+            4096,
+            262144
+          ]
+        }
+      ]
+    }
+  },
+  "analysis": {
+    "unit": "four independent runner blocks per track",
+    "primary_writer": "queue/direct at 8 callers, pooled geometric ratio over both sizes within each block; improvement requires throughput lower 95% bound > 1.15 and p95 upper 95% bound < 1.0; zero correctness failures and queue fault gates; no production promotion without sovereign confirmation",
+    "secondary_writer": "all matched queue/direct per caller/size; exploratory unadjusted intervals",
+    "crypto": "descriptive per-size within-block median throughput, p95, CPU and allocation Pareto frontier; do not select a production default without a target latency budget and independent confirmation"
+  }
+}

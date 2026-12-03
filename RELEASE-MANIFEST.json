@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.10-rdte",
+  "release": "v0.2.0-alpha.11-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -108,6 +108,14 @@
       "git_blob": "f4f0983e22dad125147aaf714030642f16499709"
     },
     {
+      "path": "v2/core/writer_queue_test.go",
+      "git_blob": "f49ad4bcbd91e7f65a0887ccbf9b22666a7c43d5"
+    },
+    {
+      "path": "v2/core/writer_queue.go",
+      "git_blob": "50353e68cb2140bbb44f96dae983ce84bcb297a9"
+    },
+    {
       "path": "v2/go.mod",
       "git_blob": "c7be7432505587d5445e60de3191a5353ae3ad92"
     },
@@ -138,6 +146,10 @@
     {
       "path": "v2/rdte/artifact-integration/artifact.go",
       "git_blob": "c25558f9a48a49ba96fb6093d6fdd8f34d43db59"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/doe_next_linux_test.go",
+      "git_blob": "1f2f2b7db24f08d45b069395a24dc14858620dc8"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_test.go",
@@ -184,12 +196,24 @@
       "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
+      "path": "v2/rdte/doe/analyze_next.py",
+      "git_blob": "56273e9abe680d41c86704b490da2bf6bca1bf47"
+    },
+    {
       "path": "v2/rdte/doe/analyze.py",
       "git_blob": "859fc88898acfd23e66e203c89e96444ec37e7de"
     },
     {
       "path": "v2/rdte/doe/design.json",
       "git_blob": "e0239245b6f4c56890b117ba7187fa5f82bb272a"
+    },
+    {
+      "path": "v2/rdte/doe/next_design.json",
+      "git_blob": "2e882427c854281ca9d17f6203a14fb78c97745b"
+    },
+    {
+      "path": "v2/rdte/doe/next_linux.go",
+      "git_blob": "0df8a27235d8ad60141972261a9b3ade0965a87b"
     },
     {
       "path": "v2/rdte/doe/run.go",
@@ -244,6 +268,10 @@
       "git_blob": "405af8f65af9c80122f2d9bea2b1b98e09586431"
     },
     {
+      "path": "v2/rdte/sqlite-integration/doe_next_linux_test.go",
+      "git_blob": "1961ff4e43a3bd6b3a36be250b45a5a3657ddaeb"
+    },
+    {
       "path": "v2/rdte/sqlite-integration/doe_test.go",
       "git_blob": "5ed3953b1c0e47f9ff9c5b477aa51952fa0bae42"
     },
@@ -296,7 +324,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic experiments and qualification only; no private development history, credentials, operational data or endpoints. Unguarded storage is a negative control, never a production configuration. Native room encryption remains independent of application artifact encryption. No production trust or deployment claim.",
+  "excluded": "Synthetic experiments and qualification only; no private development history, credentials, operational data or endpoints. Both writer conditions require transaction-bound registry enforcement. Volatile process-local writer candidate, no production deployment or defaults.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
