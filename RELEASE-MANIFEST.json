@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.6-rdte",
+  "release": "v0.2.0-alpha.7-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -64,6 +64,18 @@
       "git_blob": "20570685e0202754bbd7b8fab4cf21d74c1a353b"
     },
     {
+      "path": "v2/core/effect.go",
+      "git_blob": "7bd93996effc221cfc1c91ce5a22782a8f4bb0c2"
+    },
+    {
+      "path": "v2/core/ese_bound_windows.go",
+      "git_blob": "f805dbc19ead19e035fdee57c21ee1d98d753c34"
+    },
+    {
+      "path": "v2/core/ese_owner_windows_test.go",
+      "git_blob": "7664c25bcba8a7c50818f952fd304c9a509c751d"
+    },
+    {
       "path": "v2/core/ese_recovery_windows_test.go",
       "git_blob": "5cc6da190e66642c3df05c6b01a1a4819169de01"
     },
@@ -77,15 +89,19 @@
     },
     {
       "path": "v2/core/ese_windows.go",
-      "git_blob": "b8ff7965b3dfde6fa61cabd3904b05e63169979e"
+      "git_blob": "b144e9829ce4a8be1fcf1489460a6b7d45d0b8b2"
     },
     {
       "path": "v2/core/lease.go",
-      "git_blob": "5c77581a1056151947dc521ba83091c17b10b29d"
+      "git_blob": "b4e8ed82fe1f6dbd7725f15ac8297928a39256a1"
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "abc1923b90659b166d572a00182f1c517e65f717"
+      "git_blob": "04e150141d526f91f16a8aa578f5d416ea80f829"
+    },
+    {
+      "path": "v2/core/trust_checkpoint.go",
+      "git_blob": "cabf256c816bbb8f5c2d436eaa1732768bbdb7eb"
     },
     {
       "path": "v2/go.mod",
@@ -100,6 +116,10 @@
       "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
     },
     {
+      "path": "v2/policy/registry.go",
+      "git_blob": "27dc12880f64790d7ac70fd7392c55d5417e7511"
+    },
+    {
       "path": "v2/protocol/command-v1.schema.json",
       "git_blob": "37ab093cf5344d08a9f6daf700d10480ad420303"
     },
@@ -109,11 +129,15 @@
     },
     {
       "path": "v2/rdte/artifact-integration/artifact_test.go",
-      "git_blob": "19ffb08b86c50d6a10affd2c350332e618803c1a"
+      "git_blob": "4ef2e7d911bbbb98fe08b4a65036373541c660e4"
     },
     {
       "path": "v2/rdte/artifact-integration/artifact.go",
-      "git_blob": "08b330814981d49961f62143a69b15e00ea3d7c3"
+      "git_blob": "df514d54a5cc348553c4d497c3da37c36fd1a74f"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/ese_artifact_windows_test.go",
+      "git_blob": "73025d45971f2ae4e5cd65108c3e45d4f3bf17ec"
     },
     {
       "path": "v2/rdte/artifact-integration/go.mod",
@@ -125,15 +149,23 @@
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
-      "git_blob": "e358ae023cbb1bfc9608c4690b6e8906210ce501"
+      "git_blob": "8aa1507f7c29462fe6344d421b80b445c749570c"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/provider_test.go",
+      "git_blob": "c58948e80f2744f03f13403b959659334a0ff1df"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/provider.go",
+      "git_blob": "82f657c858791ee4fec7307ba934b06d5185818f"
     },
     {
       "path": "v2/rdte/artifact-integration/worker_test.go",
-      "git_blob": "5c84f3814e9dfe577347bd8d173b1782bea2a4a1"
+      "git_blob": "b488bc295ee247382430440f1a024d9ca520b061"
     },
     {
       "path": "v2/rdte/artifact-integration/worker.go",
-      "git_blob": "1ba7a19801e52ff1bad5c184f5f8a79c5aed2406"
+      "git_blob": "0d002817071761f03f998c7a79f2a02d37ac4e05"
     },
     {
       "path": "v2/rdte/install_temurin.py",
@@ -169,7 +201,11 @@
     },
     {
       "path": "v2/rdte/sqlite-integration/bound_test.go",
-      "git_blob": "e42c384b656a1179eed86caad7bfa85190f24ac0"
+      "git_blob": "405af8f65af9c80122f2d9bea2b1b98e09586431"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/effect_test.go",
+      "git_blob": "bbab68dec3fa23465e441944e4cc8b63b534a6ea"
     },
     {
       "path": "v2/rdte/sqlite-integration/go.mod",
@@ -181,7 +217,11 @@
     },
     {
       "path": "v2/rdte/sqlite-integration/lease_test.go",
-      "git_blob": "1c239fb10b0915c56f379672ce338e7ba924b4df"
+      "git_blob": "1db848184c64cf4746c376f81bfe064d34044012"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/registry_test.go",
+      "git_blob": "502f3fd59887f861b5131be0ed5a688f40dc6f3c"
     },
     {
       "path": "v2/rdte/sqlite-integration/store_test.go",
@@ -208,7 +248,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No private development history, control/evidence records, credentials, operational endpoints or real payloads. Application-layer age-encrypted synthetic artifact only; no native Matrix room E2EE or production credential issuance. SQLite lease fence protects local state, not exactly-once remote effects. Nostr local bounded fixture, not a production relay. No operational security or deployment claim.",
+  "excluded": "No private project history, work ledger, private dependencies, real credentials or operational data. Synthetic provider observation and trust checkpoint only, not production credential issuance or native Matrix room E2EE. ESE sealed admission only, no ESE delivery parity. No exactly-once remote effect claim.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

@@ -15,6 +15,7 @@ type WorkerGrant struct {
  ID string
  Message string
  ArtifactGrantDigest string
+ ProviderScope string
  Worker string
  SigningKey []byte
  NotBefore int64
@@ -34,7 +35,7 @@ type SignedWorkerCommand struct { Body WorkerCommand; Signature []byte }
 
 func (s Service) authorizeWorker(permit SignedWorkerGrant,request SignedWorkerCommand,now time.Time)(string,[]byte,error){
  g,c:=permit.Body,request.Body
- if s.Store==nil||now.IsZero()||g.NotBefore<=0||g.Expires<=g.NotBefore||g.Expires-g.NotBefore>600||
+ if s.Store==nil||!validScope(g.ProviderScope)||now.IsZero()||g.NotBefore<=0||g.Expires<=g.NotBefore||g.Expires-g.NotBefore>600||
   now.Unix()<g.NotBefore||now.Unix()>=g.Expires||s.Trust.RevokedGrants[g.ID]||
   !verify(s.Trust.Authority,"worker-grant",g,permit.Signature)||
   !verify(ed25519.PublicKey(g.SigningKey),"worker-command",c,request.Signature)||
@@ -61,7 +62,7 @@ func (s Service) authorizeWorker(permit SignedWorkerGrant,request SignedWorkerCo
 func(s Service) ApplyWorker(permit SignedWorkerGrant,request SignedWorkerCommand,now time.Time)(core.Record,error){
  owner,_,err:=s.authorizeWorker(permit,request,now);if err!=nil{return core.Record{},err}
  c:=request.Body
- if c.Action=="effect"{return core.Record{},errDenied}
+ if c.Action=="effect"||c.Action=="sent"{return core.Record{},errDenied}
  cmd:=core.Command{ID:c.Message,OpID:c.OpID,Action:c.Action,Expected:c.Expected}
  store,err:=s.Store.BindFixtureLease(cmd,core.LeaseRequest{Owner:owner,Fence:c.Fence,Until:c.Until},now)
  if err!=nil{return core.Record{},err}

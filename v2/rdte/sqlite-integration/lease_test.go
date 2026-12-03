@@ -64,7 +64,10 @@ func TestLeaseContentionRollbackAndRecovery(t *testing.T){
  stale:=attempt{reopened,core.Command{ID:cmd.ID,OpID:"stale",Action:"sent",Expected:2},core.LeaseRequest{Owner:winner.req.Owner,Fence:2}}
  if _,err=apply(stale,after);err==nil{t.Fatal("stale worker completed")}
  finish:=attempt{reopened,core.Command{ID:cmd.ID,OpID:"finish",Action:"sent",Expected:3},core.LeaseRequest{Owner:loser.req.Owner,Fence:3}}
- r,err=apply(finish,after);if err!=nil||r.State!=core.Sent||r.Version!=4{t.Fatalf("finish %+v %v",r,err)}
- again,err:=apply(finish,after);if err!=nil||again!=r{t.Fatalf("finish replay %+v %v",again,err)}
+ if _,err=apply(finish,after);!errors.Is(err,core.ErrDenied){t.Fatalf("bare finish %v",err)}
+ proof:=fixtureProviderAcceptance(t,reopened,cmd.ID,finish.req.Owner,finish.req.Fence,after)
+ finishStore,err:=reopened.BindFixtureAcceptance(finish.cmd,finish.req,after,proof);if err!=nil{t.Fatal(err)}
+ r,err=(core.Engine{Store:finishStore}).Apply(worker,finish.cmd);if err!=nil||r.State!=core.Sent||r.Version!=4{t.Fatalf("finish %+v %v",r,err)}
+ again,err:=(core.Engine{Store:finishStore}).Apply(worker,finish.cmd);if err!=nil||again!=r{t.Fatalf("finish replay %+v %v",again,err)}
  if _,err=reopened.ReadLeasedFixtureData(cmd.ID,loser.req.Owner,3,after);!errors.Is(err,core.ErrLease){t.Fatalf("released effect %v",err)}
 }

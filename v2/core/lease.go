@@ -25,7 +25,7 @@ type WorkerLease struct {
  Expires int64
 }
 type leaseInput struct { Request LeaseRequest; Now int64 }
-type leasedStore struct{ store *SQLite; cmd Command; input leaseInput }
+type leasedStore struct{ store *SQLite; cmd Command; input leaseInput; acceptance []byte }
 func(*leasedStore)leaseBound(){}
 func workerAction(action string)bool{
  switch action{case "start","reclaim","defer","sent","fail":return true}
@@ -41,12 +41,13 @@ func(s *SQLite)BindFixtureLease(cmd Command,request LeaseRequest,now time.Time)(
  if claimAction(cmd.Action){
   if request.Fence!=0||request.Until<=now.Unix()||request.Until-now.Unix()>maxLeaseSeconds{return nil,ErrInput}
  }else if request.Fence==0||request.Fence!=cmd.Expected||request.Until!=0{return nil,ErrInput}
- return &leasedStore{s,cmd,leaseInput{request,now.Unix()}},nil
+ return &leasedStore{store:s,cmd:cmd,input:leaseInput{request,now.Unix()}},nil
 }
 func(l *leasedStore)Read(id string)(Record,bool,error){return l.store.Read(id)}
 func(l *leasedStore)Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
  if cmd!=l.cmd{return Record{},ErrDenied}
- return l.store.apply(key,cmd,decide,"",nil,&l.input)
+ kind:=BoundKind("");if len(l.acceptance)>0{kind=BoundProvider}
+ return l.store.apply(key,cmd,decide,kind,l.acceptance,&l.input)
 }
 func readLease(ctx context.Context,q rowQueryer,id string)(WorkerLease,bool,error){
  var l WorkerLease

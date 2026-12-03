@@ -129,30 +129,54 @@ func TestMatrixArtifactDelivery(t *testing.T){
  plain:=bytes.Repeat([]byte("matrix-synthetic-artifact-marker\n"),4096)
  raw,err:=Seal(f.trust,f.grant,f.sender,bytes.NewReader(plain),f.now);must(t,err)
  if bytes.Contains(raw,plain[:32]){t.Fatal("plaintext marker in media")}
- _,store:=openStore(t,filepath.Join(t.TempDir(),"matrix.sqlite"))
+ path:=filepath.Join(t.TempDir(),"matrix.sqlite")
+ db,store:=openStore(t,path)
  svc:=Service{Store:store,Trust:f.trust}
  id:=f.grant.Body.Message
  r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
- w:=newWorker(t,f,"worker-matrix")
+ // Matrix transaction replay is scoped to the same authenticated session,
+ // room, event type and recipient. Never persist the access token itself.
+ scope,err:=hashValue([]string{matrixOrigin,a.ID,a.Device,room.ID,b.ID,artifactEvent,digest([]byte(a.Token))});must(t,err)
+ w:=newScopedWorker(t,f,"worker-matrix",scope)
  r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
- stored,err:=svc.EffectPacket(w.Permit,w.command(t,"effect","effect",2,2,0),f.now);must(t,err)
- // Recheck local trusted configuration and exact joined membership before
- // external effect. This is a fixture check, not an atomic room-membership lock.
+ effectCmd:=w.command(t,"effect","effect",2,2,0)
+ intent,err:=svc.PrepareProviderEffect(w.Permit,effectCmd,f.now);must(t,err)
+ reserved,stored,err:=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
+ if intent.ID!=reserved.ID{t.Fatal("effect identity changed")}
+ // Recheck exact membership immediately before the external effect.
  must(t,exactMembers(room.ID,a,b))
  uri:=uploadCiphertext(t,a,stored)
- content:=map[string]any{"message_id":id,"uri":uri,"packet_sha256":digest(stored)}
- event:=sendEvent(t,a,room.ID,artifactEvent,"artifact-txn-1",content)
- if replay:=sendEvent(t,a,room.ID,artifactEvent,"artifact-txn-1",content);replay!=event{t.Fatal("Matrix transaction replay changed event")}
- r,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);checkState(t,r,err,core.Sent,3)
+ // Model a lost upload completion record: reopen before recording the URI.
+ // The recovered worker cannot blindly allocate another media object.
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+ if _,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);err!=core.ErrAmbiguous{t.Fatalf("ambiguous upload retry: %v",err)}
+ downloaded:=downloadCiphertext(t,b,uri)
+ if !bytes.Equal(downloaded,stored){t.Fatal("media observation mismatch")}
+ mediaProof:=observerProof(t,f,reserved,uri,"","media_verified",f.now)
+ ready,err:=svc.RecordProviderMedia(w.Permit,effectCmd,mediaProof,f.now);must(t,err)
+ pending,err:=svc.PrepareProviderPublish(w.Permit,effectCmd,f.now);must(t,err)
+ if pending.ID!=intent.ID||pending.Media!=ready.Media{t.Fatal("unstable publish binding")}
+ content:=map[string]any{"message_id":id,"uri":uri,"packet_sha256":digest(stored),"effect_id":pending.ID}
+ must(t,exactMembers(room.ID,a,b))
+ event:=sendEvent(t,a,room.ID,artifactEvent,pending.ID,content)
+ // Lose the first response at the local state boundary, then reopen. Replay
+ // the exact provider transaction (same device/session, URI and payload).
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+ replayPending,err:=svc.PrepareProviderPublish(w.Permit,effectCmd,f.now);must(t,err)
+ if replayPending!=pending{t.Fatal("provider intent changed after response loss")}
+ if replay:=sendEvent(t,a,room.ID,artifactEvent,replayPending.ID,content);replay!=event{t.Fatal("Matrix transaction replay changed event")}
+ if _,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);err==nil{t.Fatal("bare worker acceptance permitted")}
  status,_,err:=matrixCall("GET",roomPath(room.ID)+"/event/"+url.PathEscape(event),c.Token,"",nil);must(t,err)
  if status!=403&&status!=404{t.Fatalf("outsider room event status=%d",status)}
  must(t,exactMembers(room.ID,a,b))
  observed:=receiveEvent(t,b,room.ID,event,artifactEvent,a.ID)
- var ref struct{Message string `json:"message_id"`;URI string `json:"uri"`;SHA string `json:"packet_sha256"`}
+ var ref struct{Message string `json:"message_id"`;URI string `json:"uri"`;SHA string `json:"packet_sha256"`;EffectID string `json:"effect_id"`}
  must(t,json.Unmarshal(observed.Content,&ref))
- if ref.Message!=id||ref.URI!=uri||ref.SHA!=digest(stored){t.Fatal("fixture locator mismatch")}
+ if ref.Message!=id||ref.URI!=uri||ref.SHA!=digest(stored)||ref.EffectID!=pending.ID{t.Fatal("fixture locator mismatch")}
  received:=downloadCiphertext(t,b,ref.URI)
  if !bytes.Equal(received,stored)||digest(received)!=ref.SHA{t.Fatal("media bytes changed")}
+ acceptance:=observerProof(t,f,pending,uri,event,"event_verified",f.now)
+ r,err=svc.AcceptProvider(w.Permit,w.command(t,"sent","sent",2,2,0),acceptance,f.now);checkState(t,r,err,core.Sent,3)
  decoded,proof,err:=Receive(f.trust,received,f.identity,f.recipient,f.now);must(t,err)
  if !bytes.Equal(decoded,plain){t.Fatal("artifact roundtrip failed")}
  ackEvent:=sendEvent(t,b,room.ID,receiptEvent,"receipt-txn-1",map[string]any{"proof":proof})
@@ -171,7 +195,7 @@ func TestMatrixArtifactDelivery(t *testing.T){
    "qualification":"synthetic Matrix media / custom room events, application-layer age encryption",
    "room_e2ee":false,"actual_homeserver":true,"authenticated_media":true,"matrix_event_replay":true,
    "outsider_event_denied":true,"unexpected_member_denied":true,"receipt_signature_verified":true,
-   "packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),
+   "provider_effect_id":pending.ID,"ambiguous_upload_blocked":true,"provider_acceptance_observed":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),
   },"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))

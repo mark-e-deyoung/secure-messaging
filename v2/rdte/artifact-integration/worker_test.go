@@ -13,10 +13,13 @@ import (
 
 type fixtureWorker struct{ Permit SignedWorkerGrant; Key ed25519.PrivateKey }
 func newWorker(t *testing.T,f fixture,name string)fixtureWorker{
+ return newScopedWorker(t,f,name,digest([]byte("synthetic-local-provider")))
+}
+func newScopedWorker(t *testing.T,f fixture,name,scope string)fixtureWorker{
  t.Helper()
  pub,priv:=key(t)
  gd,err:=hashValue(f.grant);must(t,err)
- g:=WorkerGrant{ID:"permit-"+name,Message:f.grant.Body.Message,ArtifactGrantDigest:gd,Worker:name,SigningKey:pub,NotBefore:f.grant.Body.NotBefore,Expires:f.grant.Body.Expires}
+ g:=WorkerGrant{ID:"permit-"+name,Message:f.grant.Body.Message,ArtifactGrantDigest:gd,ProviderScope:scope,Worker:name,SigningKey:pub,NotBefore:f.grant.Body.NotBefore,Expires:f.grant.Body.Expires}
  sig,err:=sign(f.authority,"worker-grant",g);must(t,err)
  return fixtureWorker{SignedWorkerGrant{g,sig},priv}
 }
@@ -59,10 +62,12 @@ func TestWorkerDelegationAndFencing(t *testing.T){
  if _,err=svc.EffectPacket(b.Permit,effectB,after);err!=nil{t.Fatal(err)}
  revoked:=svc;revoked.Trust.RevokedGrants=map[string]bool{b.Permit.Body.ID:true}
  if _,err=revoked.EffectPacket(b.Permit,effectB,after);err==nil{t.Fatal("revoked worker accessed artifact")}
- if _,err=revoked.ApplyWorker(b.Permit,b.command(t,"revoked-finish","sent",3,3,0),after);err==nil{t.Fatal("revoked worker advanced state")}
+ observedEffect:=localProviderProof(t,svc,f,b,3,after)
+ if _,err=revoked.AcceptProvider(b.Permit,b.command(t,"revoked-finish","sent",3,3,0),observedEffect,after);err==nil{t.Fatal("revoked worker advanced state")}
  finish:=b.command(t,"finish-b","sent",3,3,0)
- r,err=svc.ApplyWorker(b.Permit,finish,after);checkState(t,r,err,core.Sent,4)
- replay,err=svc.ApplyWorker(b.Permit,finish,after);if err!=nil||replay!=r{t.Fatalf("finish replay %+v %v",replay,err)}
+ if _,err=svc.ApplyWorker(b.Permit,finish,after);err==nil{t.Fatal("unobserved worker completion")}
+ r,err=svc.AcceptProvider(b.Permit,finish,observedEffect,after);checkState(t,r,err,core.Sent,4)
+ replay,err=svc.AcceptProvider(b.Permit,finish,observedEffect,after);if err!=nil||replay!=r{t.Fatalf("finish replay %+v %v",replay,err)}
  if _,err=svc.EffectPacket(b.Permit,effectB,after);!errors.Is(err,core.ErrLease){t.Fatalf("released lease usable %v",err)}
  _,proof,err:=Receive(f.trust,raw,f.identity,f.recipient,after);must(t,err)
  r,err=svc.Ack(id,"ack",4,proof,after);checkState(t,r,err,core.Acked,5)

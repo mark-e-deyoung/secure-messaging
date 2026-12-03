@@ -23,7 +23,7 @@ import (
 type fixture struct {
  trust Trust
  grant SignedGrant
- authority,qualifier,sender,recipient ed25519.PrivateKey
+ authority,qualifier,sender,recipient,observer ed25519.PrivateKey
  identity *age.HybridIdentity
  now time.Time
 }
@@ -33,6 +33,7 @@ func newFixture(t *testing.T)fixture{
  t.Helper()
  authority,authKey:=key(t)
  qualifier,qualKey:=key(t)
+ observer,observerKey:=key(t)
  sender,senderKey:=key(t)
  recipient,recipientKey:=key(t)
  identity,err:=age.GenerateHybridIdentity();must(t,err)
@@ -48,8 +49,8 @@ func newFixture(t *testing.T)fixture{
   NotBefore:now.Add(-time.Second),Expires:now.Add(8*time.Minute),
   Capabilities:map[policy.Capability]bool{policy.AuthenticatedPeer:true,policy.VerifiedDevice:true,policy.E2EE:true,policy.ProtectedArtifact:true,policy.CiphertextPersistence:true,policy.AuthenticatedReceipt:true}}
  es,err:=sign(qualKey,"evidence",e);must(t,err)
- trust:=Trust{Authority:authority,Qualifier:qualifier,Sender:sender,Recipient:recipient,AgeRecipient:identity.Recipient().String(),Evidence:SignedEvidence{e,es}}
- return fixture{trust,SignedGrant{g,grantSig},authKey,qualKey,senderKey,recipientKey,identity,now}
+ trust:=Trust{Authority:authority,Qualifier:qualifier,Observer:observer,Sender:sender,Recipient:recipient,AgeRecipient:identity.Recipient().String(),Evidence:SignedEvidence{e,es}}
+ return fixture{trust,SignedGrant{g,grantSig},authKey,qualKey,senderKey,recipientKey,observerKey,identity,now}
 }
 func openStore(t *testing.T,path string)(*sql.DB,*core.SQLite){
  t.Helper()
@@ -102,7 +103,8 @@ func TestSealedArtifactDurableLifecycle(t *testing.T){
  if _,err=svc.ApplyWorker(w.Permit,claim,f.now.Add(9*time.Minute));err==nil{t.Fatal("expired retry accepted")}
  r,err=svc.ApplyWorker(w.Permit,claim,f.now);checkState(t,r,err,core.Sending,2)
  sealed,err:=svc.EffectPacket(w.Permit,w.command(t,"effect","effect",2,2,0),f.now);must(t,err);if !bytes.Equal(sealed,raw){t.Fatal("leased bytes mismatch")}
- r,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);checkState(t,r,err,core.Sent,3)
+ observedEffect:=localProviderProof(t,svc,f,w,2,f.now)
+ r,err=svc.AcceptProvider(w.Permit,w.command(t,"sent","sent",2,2,0),observedEffect,f.now);checkState(t,r,err,core.Sent,3)
  if _,err=(core.Engine{Store:s}).Apply(recipientPrincipal,core.Command{ID:id,OpID:"bare-ack",Action:"ack",Expected:3});!errors.Is(err,core.ErrDenied){t.Fatalf("bare ack: %v",err)}
  stored,err:=svc.stored(id,f.now);must(t,err)
  decoded,proof,err:=Receive(f.trust,stored,f.identity,f.recipient,f.now);must(t,err)

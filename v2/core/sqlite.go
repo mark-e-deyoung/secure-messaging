@@ -37,6 +37,8 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
   "CREATE TABLE IF NOT EXISTS sm_bound_data (id TEXT NOT NULL, kind TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY(id,kind))",
   "CREATE TABLE IF NOT EXISTS sm_worker_leases (id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, fence INTEGER NOT NULL, expires INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_lease_operations (principal TEXT NOT NULL, operation TEXT NOT NULL, request BLOB NOT NULL, PRIMARY KEY(principal,operation))",
+  "CREATE TABLE IF NOT EXISTS sm_provider_effects (id TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sm_trust_checkpoints (scope TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}
  if err=tx.Commit();err!=nil{return nil,err}
  return &SQLite{db},nil
@@ -67,6 +69,7 @@ type BoundKind string
 const (
  BoundSealed BoundKind = "sealed_artifact"
  BoundReceipt BoundKind = "verified_receipt"
+ BoundProvider BoundKind = "verified_provider_acceptance"
  maxBoundData = 2 * 1024 * 1024
 )
 type boundStore struct {
@@ -96,7 +99,7 @@ func readBound(ctx context.Context,q rowQueryer,id string,kind BoundKind)([]byte
  return raw,true,nil
 }
 func(s *SQLite) ReadBoundData(id string,kind BoundKind)([]byte,bool,error){
- if !validID(id)||(kind!=BoundSealed&&kind!=BoundReceipt){return nil,false,ErrInput}
+ if !validID(id)||(kind!=BoundSealed&&kind!=BoundReceipt&&kind!=BoundProvider){return nil,false,ErrInput}
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
  defer cancel()
  return readBound(ctx,s.db,id,kind)
@@ -124,7 +127,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  // bytes. A metadata-only call cannot bypass that requirement. The higher
  // layer verifies policy and signatures before constructing a bound Store.
  var expectedKind BoundKind
- switch cmd.Action {case "submit":expectedKind=BoundSealed;case "ack":expectedKind=BoundReceipt}
+ switch cmd.Action {case "submit":expectedKind=BoundSealed;case "ack":expectedKind=BoundReceipt;case "sent":expectedKind=BoundProvider}
  var existingBound []byte
  var hasBound bool
  if expectedKind!=""{
@@ -144,6 +147,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
   // Sealed records require the lease-aware path. Metadata-only fixtures
   // retain their original contract; reclaim is never a bare transition.
   if sealed!=(lease!=nil)||(!sealed&&cmd.Action=="reclaim"){return Record{},ErrDenied}
+  if sealed&&cmd.Action=="sent"&&kind!=BoundProvider{return Record{},ErrDenied}
  } else if lease!=nil{return Record{},ErrDenied}
  var original,receipt []byte
  err=tx.QueryRowContext(ctx,"SELECT command,result FROM sm_receipts WHERE principal=? AND operation=?",key.Principal,key.Operation).Scan(&original,&receipt)
@@ -163,6 +167,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  current,exists,err:=sqliteRead(ctx,tx,cmd.ID)
  if err!=nil{return Record{},err}
  if lease!=nil{if err=checkLeaseTransition(ctx,tx,cmd,current,exists,*lease);err!=nil{return Record{},err}}
+ if kind==BoundProvider{if err=checkProviderAcceptance(ctx,tx,cmd.ID,data);err!=nil{return Record{},err}}
  next,err:=decide(current,exists)
  if err!=nil{return Record{},err}
  if next.ID!=cmd.ID||next.Version==0{return Record{},ErrInput}
@@ -173,6 +178,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
   if _,err=tx.ExecContext(ctx,"INSERT INTO sm_bound_data(id,kind,value) VALUES(?,?,?)",cmd.ID,string(kind),data);err!=nil{return Record{},err}
  }
  if lease!=nil{if err=commitLease(ctx,tx,key,cmd,next,*lease);err!=nil{return Record{},err}}
+ if kind==BoundProvider{if err=commitProviderAcceptance(ctx,tx,cmd.ID,data);err!=nil{return Record{},err}}
  if _,err=tx.ExecContext(ctx,"INSERT INTO sm_receipts(principal,operation,command,result) VALUES(?,?,?,?)",key.Principal,key.Operation,cb,rb);err!=nil{return Record{},err}
  if err=tx.Commit();err!=nil{return Record{},err}
  return next,nil

@@ -46,6 +46,7 @@ type SignedEvidence struct { Body policy.Evidence; Signature []byte }
 type Trust struct {
  Authority ed25519.PublicKey
  Qualifier ed25519.PublicKey
+ Observer ed25519.PublicKey
  Sender ed25519.PublicKey
  Recipient ed25519.PublicKey
  AgeRecipient string

@@ -35,6 +35,11 @@ func TestBoundDataAtomicityAndReplay(t *testing.T){
   request:=core.LeaseRequest{Owner:"fixture-worker"}
   if i==0{request.Until=now.Add(30*time.Second).Unix()}else{request.Fence=2}
   lease,err:=s.BindFixtureLease(c,request,now);if err!=nil{t.Fatal(err)}
+  if i==1{
+   if _,err=(core.Engine{Store:lease}).Apply(worker,c);!errors.Is(err,core.ErrDenied){t.Fatalf("bare provider acceptance %v",err)}
+   proof:=fixtureProviderAcceptance(t,s,cmd.ID,request.Owner,request.Fence,now)
+   lease,err=s.BindFixtureAcceptance(c,request,now,proof);if err!=nil{t.Fatal(err)}
+  }
   if _,err=(core.Engine{Store:lease}).Apply(worker,c);err!=nil{t.Fatal(err)}
  }
  ack:=core.Command{ID:cmd.ID,OpID:"ack",Action:"ack",Expected:3}
