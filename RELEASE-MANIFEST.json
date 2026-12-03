@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.8-rdte",
+  "release": "v0.2.0-alpha.9-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -193,7 +193,7 @@
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/room_test.go",
-      "git_blob": "5ec514d426089b430f87d5633ae01af647ed05c9"
+      "git_blob": "cec464a4a3d3824de7fee1065910f50dd85f5a50"
     },
     {
       "path": "v2/rdte/nostr-integration/go.mod",
@@ -213,7 +213,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "cc842849ae4bf4e953530dd11270098f7a239a54"
+      "git_blob": "5e26ac261fc65b5e924c41049adaf01a221653d0"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",

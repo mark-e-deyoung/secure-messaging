@@ -1,4 +1,4 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.8
+# Secure Messaging V2 — RDTE v0.2.0-alpha.9
 
 Sanitized qualification source snapshot. All payloads, grants, registry identities, provider observations and device pins are synthetic. Not a production release. Do not expose demo services beyond loopback.
 
@@ -13,3 +13,6 @@ Sanitized qualification source snapshot. All payloads, grants, registry identiti
 ## Run
 
 Go 1.27.4. In v2 run go test ./... and go run ./cmd/demo -mode script. Existing nested qualification modules use go mod download, go mod verify, go test -mod=readonly -race -v ./... with required native dependencies. New Matrix E2EE candidate module requires initial go mod tidy and go mod verify with public checksum database; exact resulting lock is qualification evidence, not production admission. The disposable Matrix scenario runs python ../run_matrix_fixture.py from the artifact integration module; the E2EE trial uses python ../run_matrix_fixture.py e2ee from the new matrix-e2ee-integration module on Linux with Docker. Set SM_ARTIFACT_OUT to a disposable directory. Synapse and tests run in a network-disabled namespace. Windows ESE admission uses CGO_ENABLED=0. Only synthetic fixtures and public upstream dependencies. No operational endpoint or credential.
+
+## Corrective qualification
+This targeted snapshot changes only the native Matrix build selection to the upstream `goolm` build tag and verifies the selected runtime crypto backend. Earlier independent gates are not rerun here. Actual qualification depends on the workflow result.

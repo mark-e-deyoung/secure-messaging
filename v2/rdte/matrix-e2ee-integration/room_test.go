@@ -14,7 +14,7 @@ import (
 
  "maunium.net/go/mautrix"
  "maunium.net/go/mautrix/crypto"
- "maunium.net/go/mautrix/crypto/goolm"
+ "maunium.net/go/mautrix/crypto/olm"
  "maunium.net/go/mautrix/event"
  "maunium.net/go/mautrix/id"
 )
@@ -135,7 +135,7 @@ func decryptVerified(t *testing.T,ctx context.Context,e *endpoint,room id.RoomID
 }
 func TestNativeMatrixRoomEncryption(t *testing.T){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
- goolm.Register()
+ if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend; build with -tags=goolm")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
  a,b:=login(t,ctx,"sender","FIXTURE-E2EE-SENDER"),login(t,ctx,"recipient","FIXTURE-E2EE-RECIPIENT")
  ap,bp:=a.machine.OwnIdentity(),b.machine.OwnIdentity()

@@ -89,7 +89,8 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
         # Compile from the admitted module lock on the host. The Debian-based
         # fixture image must support the binary's CGO/race runtime; if not, fail
         # the gate, rather than silently dropping the race detector.
-        run(["go","test","-mod=readonly","-race","-c","-o",str(binary),"."],
+        tags=["-tags=goolm"] if scenario=="e2ee" else []
+        run(["go","test","-mod=readonly","-race",*tags,"-c","-o",str(binary),"."],
             cwd=ROOT/module,env=env)
         try:
             run(["docker","pull",IMAGE])
