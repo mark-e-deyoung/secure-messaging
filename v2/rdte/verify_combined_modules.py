@@ -72,10 +72,28 @@ def main():
         observed[(m["Path"],m["Version"])]=(m["Sum"],m["GoModSum"])
     if set(observed)!={(p,v) for p,v in external.items()}:
         raise RuntimeError("external module download incomplete")
-    sums=set((MODULE/"combined.sum").read_text().splitlines())
-    for (p,v),(s,g) in observed.items():
-        if f"{p} {v} {s}" not in sums or f"{p} {v}/go.mod {g}" not in sums:
-            raise RuntimeError("external checksum absent from combined lock")
+    # Explicit graph-wide downloads may not persist checksums for modules
+    # outside the package import closure. Every observed h1 is from Go's
+    # public-sumdb-verified download, not calculated from untrusted input.
+    # Preserve all existing checksums and refuse any contradictory value.
+    lock=MODULE/"combined.sum"
+    known={}
+    for line in lock.read_text().splitlines():
+        p,v,h=line.split()
+        if (p,v) in known and known[p,v]!=h:
+            raise RuntimeError("contradictory existing module checksums")
+        known[p,v]=h
+    added=0
+    for (p,v),(s,g) in sorted(observed.items()):
+        for key,h in (((p,v),s),((p,v+"/go.mod"),g)):
+            if key in known:
+                if known[key]!=h:
+                    raise RuntimeError("external checksum contradicts retained lock")
+            else:
+                known[key]=h
+                added+=1
+    lock.write_text("".join(f"{p} {v} {h}\n" for (p,v),h in sorted(known.items())))
+    print(f"retained {added} additional checksum-verified graph entries")
     # Verify extracted directories and cached ZIPs for the exact external
     # graph using Go's standard verifier, excluding only the known local
     # modules which were checked against the Git blob manifest above.

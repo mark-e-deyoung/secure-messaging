@@ -1,4 +1,4 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.14
+# Secure Messaging V2 — RDTE v0.2.0-alpha.15
 
 Sanitized, versioned synthetic qualification snapshot. No operational payloads, real credentials or production deployment. Exact admitted source blobs in RELEASE-MANIFEST.json.
 
@@ -16,3 +16,5 @@ Go 1.27.4. From v2 run go test -race ./... and python rdte/sql_contract_probe.py
 No production default or deployment is authorized by fixture tests. No private history, control/evidence files or operational endpoints in this snapshot.
 
 Targeted combined verification repair only. Native/SQLite/artifact independent regressions were exercised by alpha.13. Local replacements are verified against the exact admitted source manifest; external dependency graph and cache verified separately.
+
+Candidate full selected graph lock retains missing entries only from public-sumdb verified Go downloads; contradictions fail closed. No combined test inputs changed.
