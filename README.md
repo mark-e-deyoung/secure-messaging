@@ -1,25 +1,15 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.5
+# Secure Messaging V2 — RDTE v0.2.0-alpha.6
 
-This is a reviewed, sanitized public **qualification source snapshot**, not a production-secure messaging implementation. The fixture accepts only synthetic data and simulates identities. No operational payloads, private keys or credentials are provided. Do not expose demo services beyond loopback.
+Sanitized, versioned **qualification source snapshot**, not a production secure messaging release. All data, identities, authorization grants, trust evidence and relay fixtures are synthetic. Do not expose demo services beyond loopback.
 
-## Run locally
-Install Go 1.27.4. From v2:
+## Scope
+- Canonical Go transition engine with a lease-aware reclaim transition. SQLite binds sealed artifact bytes, operation receipts, lease owner/fence/expiry and state transitions transactionally. A sealed artifact worker cannot use the bare metadata-only transition path.
+- Signed fixture worker grants and per-operation proof of possession are scoped to one admitted artifact grant. Authorization, policy, expiry and revocation are checked at claim, effect access and finish. The worker must hold a current lease to obtain sealed bytes for a transport effect. Lease expiry and stale owner rejection, competing handles, atomic rollback, historical replay and reopen are qualification gates. Clock and trust sources are fixture-only. A local fence is not a distributed remote-effect fence; stable transport idempotency and ambiguous-outcome reconciliation remain required.
+- Existing age hybrid sealed artifact and recipient-signed receipt qualification; actual isolated Matrix media/custom-event delivery. The digest-pinned Synapse and unprivileged Go test share a network-disabled namespace. Room events are not native Matrix E2EE.
+- Bounded local Nostr NIP-01 subset over actual loopback WebSockets, encrypted gift wraps, duplicate publication, orderly restart with offline retrieval, tamper rejection and encrypted application receipt. No production relay, live subscriptions, ACL or metadata-anonymity claim.
+- Native Linux/Windows/macOS, SQLite driver, WASM runtime and WASI compile-only, locked Nostr/WebRTC primitive regressions. ESE remains bounded metadata only; lease and sealed-byte ESE integration pending.
 
-- `go test ./...` — shared core and demo tests; Windows also runs native ESENT conformance and forced transaction interruption.
-- `go run ./cmd/demo -mode script` — JSON lifecycle and replay.
-- `go run ./cmd/demo -mode serve` — synthetic loopback demo.
-- `python rdte/sql_contract_probe.py` — SQLite statement-level tests.
-- From `rdte/sqlite-integration`, `go mod download`, `go mod verify`, then `CGO_ENABLED=1 go test -mod=readonly -race -v ./...` (Linux with GCC). Actual driver, atomic sealed-artifact/receipt binding, recovery and replay.
-- From `rdte/artifact-integration`, acquire the exact locked dependencies with checksum verification (`go mod download`, `go mod verify`); execute the bounded local tests. The required real Matrix job is separate and runs `python ../run_matrix_fixture.py` on a disposable standard Linux runner with Docker. It compiles the race-enabled Go test binary and executes it as an unprivileged user inside the digest-pinned homeserver's network-disabled container. No host port is published. Only the three explicitly admitted synthetic result files are copied out; all fixture resources are destroyed afterward.
-- WebRTC and Nostr isolated modules retain their verified dependency locks and execute read-only regressions. Browser WASM and native baseline qualification are independent; WASI compile-only.
+## Run
+Go 1.27.4. In v2 run go test ./... and go run ./cmd/demo -mode script. The demo remains synthetic. For nested qualification modules, use go mod download, go mod verify, go test -mod=readonly -race -v ./... with appropriate native dependencies (GCC for SQLite). The Matrix scenario runs python ../run_matrix_fixture.py from the artifact-integration module on a disposable Linux host with Docker and SM_ARTIFACT_OUT set. Standard public GHA workflow verifies admitted source hashes and exact module locks before execution. No external credentials or public relay required.
 
-## Scope of the artifact qualification
-
-The new fixture uses age HybridRecipient file encryption and standard Ed25519 signatures for separate authorization, qualification evidence, ciphertext manifest and recipient receipts. It integrates with the existing SQLite/Go transition core. Policy is checked before reading plaintext, persistence, retry and acknowledgement. It tests a bounded encrypted packet, not arbitrary streaming files, production trust, key issuance or protected OS memory.
-
-The Matrix fixture uses actual authenticated media upload/download and room events between disposable accounts. Ciphertext is sealed before upload. Room events are not Matrix native E2EE; plaintext payload confidentiality comes from application-layer encryption. Non-secret metadata is visible to the fixture homeserver. No production HTTPS, forward secrecy, relay, device attestation, or complete traffic-metadata confidentiality claim. Matrix event replay is tested; media uploads may create orphaned blobs. The synthetic grant and evidence issuers are not production authorities.
-
-The release manifest lists the exact admitted source blobs. All builds use standard public runners and read-only repository permissions; private development history/evidence and operational data are not included. Outputs are synthetic qualification artifacts, not production release packages.
-
-## Alpha.5 targeted regression
-The earlier native, WASM, SQLite and provider source bytes are unchanged. This snapshot repeats the encrypted local artifact qualification with its retained module lock and repairs the isolated Matrix startup boundary. The targeted jobs do not requalify unchanged native targets. Actual result status is determined by the workflow.
+The workflow emits only synthetic demo results, dependency locks and encrypted fixture packets/receipts. No production packages, native room E2EE, operational key management, protected metadata, multi-process ESE or exactly-once remote-effect claims.

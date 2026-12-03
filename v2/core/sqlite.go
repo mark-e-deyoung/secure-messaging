@@ -35,6 +35,8 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
   "CREATE TABLE IF NOT EXISTS sm_records (id TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sm_receipts (principal TEXT NOT NULL, operation TEXT NOT NULL, command BLOB NOT NULL, result BLOB NOT NULL, PRIMARY KEY(principal,operation))",
   "CREATE TABLE IF NOT EXISTS sm_bound_data (id TEXT NOT NULL, kind TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY(id,kind))",
+  "CREATE TABLE IF NOT EXISTS sm_worker_leases (id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, fence INTEGER NOT NULL, expires INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sm_lease_operations (principal TEXT NOT NULL, operation TEXT NOT NULL, request BLOB NOT NULL, PRIMARY KEY(principal,operation))",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}
  if err=tx.Commit();err!=nil{return nil,err}
  return &SQLite{db},nil
@@ -83,7 +85,7 @@ func (s *SQLite) BindFixtureData(cmd Command,kind BoundKind,data []byte)(Store,e
 func(b *boundStore) Read(id string)(Record,bool,error){return b.store.Read(id)}
 func(b *boundStore) Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
  if cmd!=b.cmd{return Record{},ErrDenied}
- return b.store.apply(key,cmd,decide,b.kind,b.data)
+ return b.store.apply(key,cmd,decide,b.kind,b.data,nil)
 }
 func readBound(ctx context.Context,q rowQueryer,id string,kind BoundKind)([]byte,bool,error){
  var raw []byte
@@ -100,9 +102,9 @@ func(s *SQLite) ReadBoundData(id string,kind BoundKind)([]byte,bool,error){
  return readBound(ctx,s.db,id,kind)
 }
 func (s *SQLite) Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
- return s.apply(key,cmd,decide,"",nil)
+ return s.apply(key,cmd,decide,"",nil,nil)
 }
-func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error),kind BoundKind,data []byte)(Record,error){
+func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error),kind BoundKind,data []byte,lease *leaseInput)(Record,error){
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
  defer cancel()
  tx,err:=s.db.BeginTx(ctx,nil)
@@ -136,6 +138,13 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
   if hasSealed&&kind!=BoundReceipt{return Record{},ErrDenied}
   if !hasSealed&&kind==BoundReceipt{return Record{},ErrDenied}
  }
+ if workerAction(cmd.Action){
+  _,sealed,e:=readBound(ctx,tx,cmd.ID,BoundSealed)
+  if e!=nil{return Record{},e}
+  // Sealed records require the lease-aware path. Metadata-only fixtures
+  // retain their original contract; reclaim is never a bare transition.
+  if sealed!=(lease!=nil)||(!sealed&&cmd.Action=="reclaim"){return Record{},ErrDenied}
+ } else if lease!=nil{return Record{},ErrDenied}
  var original,receipt []byte
  err=tx.QueryRowContext(ctx,"SELECT command,result FROM sm_receipts WHERE principal=? AND operation=?",key.Principal,key.Operation).Scan(&original,&receipt)
  if err==nil{
@@ -143,6 +152,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
   var r Record
   if e:=json.Unmarshal(original,&prior);e!=nil{return Record{},fmt.Errorf("corrupt_store_command: %w",e)}
   if prior!=cmd||(kind!=""&&!hasBound){return Record{},ErrConflict}
+  if e:=checkLeaseReplay(ctx,tx,key,lease);e!=nil{return Record{},e}
   if e:=json.Unmarshal(receipt,&r);e!=nil{return Record{},fmt.Errorf("corrupt_store_receipt: %w",e)}
   if r.ID!=cmd.ID||r.Version==0{return Record{},fmt.Errorf("corrupt_store_receipt")}
   if e:=tx.Commit();e!=nil{return Record{},e}
@@ -152,6 +162,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  if hasBound{return Record{},ErrConflict}
  current,exists,err:=sqliteRead(ctx,tx,cmd.ID)
  if err!=nil{return Record{},err}
+ if lease!=nil{if err=checkLeaseTransition(ctx,tx,cmd,current,exists,*lease);err!=nil{return Record{},err}}
  next,err:=decide(current,exists)
  if err!=nil{return Record{},err}
  if next.ID!=cmd.ID||next.Version==0{return Record{},ErrInput}
@@ -161,6 +172,7 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  if kind!=""{
   if _,err=tx.ExecContext(ctx,"INSERT INTO sm_bound_data(id,kind,value) VALUES(?,?,?)",cmd.ID,string(kind),data);err!=nil{return Record{},err}
  }
+ if lease!=nil{if err=commitLease(ctx,tx,key,cmd,next,*lease);err!=nil{return Record{},err}}
  if _,err=tx.ExecContext(ctx,"INSERT INTO sm_receipts(principal,operation,command,result) VALUES(?,?,?,?)",key.Principal,key.Operation,cb,rb);err!=nil{return Record{},err}
  if err=tx.Commit();err!=nil{return Record{},err}
  return next,nil

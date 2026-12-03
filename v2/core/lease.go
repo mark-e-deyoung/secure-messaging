@@ -1,0 +1,116 @@
+package core
+
+import (
+ "context"
+ "database/sql"
+ "encoding/json"
+ "errors"
+ "time"
+)
+
+// Leases fence local state transitions, not remote effects. Providers still
+// need stable idempotency keys and explicit ambiguous-outcome reconciliation.
+// Owner is a trusted service identity (e.g. hash of an authenticated grant),
+// NOT a credential or a value that clients may self-assert.
+var ErrLease=errors.New("lease_conflict_or_expired")
+const maxLeaseSeconds int64=60
+type LeaseRequest struct {
+ Owner string
+ Fence uint64
+ Until int64
+}
+type WorkerLease struct {
+ Owner string
+ Fence uint64
+ Expires int64
+}
+type leaseInput struct { Request LeaseRequest; Now int64 }
+type leasedStore struct{ store *SQLite; cmd Command; input leaseInput }
+func(*leasedStore)leaseBound(){}
+func workerAction(action string)bool{
+ switch action{case "start","reclaim","defer","sent","fail":return true}
+ return false
+}
+func claimAction(action string)bool{return action=="start"||action=="reclaim"}
+
+// BindFixtureLease is only for a trusted, authenticated outer service. The
+// caller supplies its trusted clock, not a remotely supplied timestamp.
+// Do not expose this adapter or Store.Apply as an untrusted client API.
+func(s *SQLite)BindFixtureLease(cmd Command,request LeaseRequest,now time.Time)(Store,error){
+ if cmd.Validate()!=nil||!workerAction(cmd.Action)||!validID(request.Owner)||now.IsZero()||now.Unix()<=0{return nil,ErrInput}
+ if claimAction(cmd.Action){
+  if request.Fence!=0||request.Until<=now.Unix()||request.Until-now.Unix()>maxLeaseSeconds{return nil,ErrInput}
+ }else if request.Fence==0||request.Fence!=cmd.Expected||request.Until!=0{return nil,ErrInput}
+ return &leasedStore{s,cmd,leaseInput{request,now.Unix()}},nil
+}
+func(l *leasedStore)Read(id string)(Record,bool,error){return l.store.Read(id)}
+func(l *leasedStore)Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
+ if cmd!=l.cmd{return Record{},ErrDenied}
+ return l.store.apply(key,cmd,decide,"",nil,&l.input)
+}
+func readLease(ctx context.Context,q rowQueryer,id string)(WorkerLease,bool,error){
+ var l WorkerLease
+ err:=q.QueryRowContext(ctx,"SELECT owner,fence,expires FROM sm_worker_leases WHERE id=?",id).Scan(&l.Owner,&l.Fence,&l.Expires)
+ if errors.Is(err,sql.ErrNoRows){return WorkerLease{},false,nil}
+ if err!=nil{return WorkerLease{},false,err}
+ if !validID(l.Owner)||l.Fence==0||l.Fence>MaxVersion||l.Expires<=0{return WorkerLease{},false,ErrLease}
+ return l,true,nil
+}
+func checkLeaseReplay(ctx context.Context,tx *sql.Tx,key OperationKey,in *leaseInput)error{
+ var raw []byte
+ err:=tx.QueryRowContext(ctx,"SELECT request FROM sm_lease_operations WHERE principal=? AND operation=?",key.Principal,key.Operation).Scan(&raw)
+ if errors.Is(err,sql.ErrNoRows){if in==nil{return nil};return ErrConflict}
+ if err!=nil{return err}
+ var old LeaseRequest
+ if json.Unmarshal(raw,&old)!=nil||in==nil||old!=in.Request{return ErrConflict}
+ return nil
+}
+func checkLeaseTransition(ctx context.Context,tx *sql.Tx,cmd Command,record Record,exists bool,in leaseInput)error{
+ if !exists||record.Version!=cmd.Expected{return ErrVersion}
+ l,ok,err:=readLease(ctx,tx,cmd.ID)
+ if err!=nil{return err}
+ req:=in.Request
+ switch cmd.Action{
+ case "start":
+  if ok||(record.State!=Accepted&&record.State!=Deferred){return ErrLease}
+ case "reclaim":
+  if !ok||record.State!=Sending||l.Fence!=record.Version||in.Now<l.Expires{return ErrLease}
+ default:
+  if !ok||record.State!=Sending||l.Fence!=record.Version||l.Fence!=req.Fence||l.Owner!=req.Owner||in.Now>=l.Expires{return ErrLease}
+ }
+ return nil
+}
+func commitLease(ctx context.Context,tx *sql.Tx,key OperationKey,cmd Command,next Record,in leaseInput)error{
+ req:=in.Request
+ if claimAction(cmd.Action){
+  if next.State!=Sending||next.Version!=cmd.Expected+1{return ErrLease}
+  if _,err:=tx.ExecContext(ctx,"INSERT INTO sm_worker_leases(id,owner,fence,expires) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,fence=excluded.fence,expires=excluded.expires",cmd.ID,req.Owner,next.Version,req.Until);err!=nil{return err}
+ }else{
+  res,err:=tx.ExecContext(ctx,"DELETE FROM sm_worker_leases WHERE id=? AND owner=? AND fence=?",cmd.ID,req.Owner,req.Fence)
+  if err!=nil{return err}
+  n,err:=res.RowsAffected();if err!=nil{return err};if n!=1{return ErrLease}
+ }
+ raw,err:=json.Marshal(req);if err!=nil{return err}
+ _,err=tx.ExecContext(ctx,"INSERT INTO sm_lease_operations(principal,operation,request) VALUES(?,?,?)",key.Principal,key.Operation,raw)
+ return err
+}
+
+// ReadLeasedFixtureData atomically checks the current lease and returns sealed
+// bytes from the same DB snapshot. It does NOT make the following external
+// operation atomic with SQLite; recheck policy and use provider idempotency.
+func(s *SQLite)ReadLeasedFixtureData(id,owner string,fence uint64,now time.Time)([]byte,error){
+ if !validID(id)||!validID(owner)||fence==0||fence>MaxVersion||now.IsZero()||now.Unix()<=0{return nil,ErrInput}
+ ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
+ defer cancel()
+ tx,err:=s.db.BeginTx(ctx,&sql.TxOptions{ReadOnly:true})
+ if err!=nil{return nil,err}
+ defer tx.Rollback()
+ r,ok,err:=sqliteRead(ctx,tx,id);if err!=nil{return nil,err}
+ if !ok||r.State!=Sending||r.Version!=fence{return nil,ErrLease}
+ l,ok,err:=readLease(ctx,tx,id);if err!=nil{return nil,err}
+ if !ok||l.Owner!=owner||l.Fence!=fence||now.Unix()>=l.Expires{return nil,ErrLease}
+ raw,ok,err:=readBound(ctx,tx,id,BoundSealed)
+ if err!=nil{return nil,err};if !ok{return nil,ErrLease}
+ if err=tx.Commit();err!=nil{return nil,err}
+ return raw,nil
+}

@@ -26,6 +26,7 @@
       "enum": [
         "submit",
         "start",
+        "reclaim",
         "defer",
         "sent",
         "ack",

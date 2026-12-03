@@ -133,8 +133,9 @@ func TestMatrixArtifactDelivery(t *testing.T){
  svc:=Service{Store:store,Trust:f.trust}
  id:=f.grant.Body.Message
  r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
- r,err=svc.Worker(id,"start","start",1,f.now);checkState(t,r,err,core.Sending,2)
- stored,err:=svc.Stored(id,f.now);must(t,err)
+ w:=newWorker(t,f,"worker-matrix")
+ r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
+ stored,err:=svc.EffectPacket(w.Permit,w.command(t,"effect","effect",2,2,0),f.now);must(t,err)
  // Recheck local trusted configuration and exact joined membership before
  // external effect. This is a fixture check, not an atomic room-membership lock.
  must(t,exactMembers(room.ID,a,b))
@@ -142,7 +143,7 @@ func TestMatrixArtifactDelivery(t *testing.T){
  content:=map[string]any{"message_id":id,"uri":uri,"packet_sha256":digest(stored)}
  event:=sendEvent(t,a,room.ID,artifactEvent,"artifact-txn-1",content)
  if replay:=sendEvent(t,a,room.ID,artifactEvent,"artifact-txn-1",content);replay!=event{t.Fatal("Matrix transaction replay changed event")}
- r,err=svc.Worker(id,"sent","sent",2,f.now);checkState(t,r,err,core.Sent,3)
+ r,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);checkState(t,r,err,core.Sent,3)
  status,_,err:=matrixCall("GET",roomPath(room.ID)+"/event/"+url.PathEscape(event),c.Token,"",nil);must(t,err)
  if status!=403&&status!=404{t.Fatalf("outsider room event status=%d",status)}
  must(t,exactMembers(room.ID,a,b))

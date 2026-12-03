@@ -97,11 +97,14 @@ func TestSealedArtifactDurableLifecycle(t *testing.T){
  r,err=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
  changed,err:=Seal(f.trust,f.grant,f.sender,bytes.NewReader([]byte("different synthetic payload")),f.now);must(t,err)
  if _,err=svc.Submit(changed,"submit-1",f.now);!errors.Is(err,core.ErrConflict){t.Fatalf("changed replay: %v",err)}
- if _,err=svc.Worker(id,"expired","start",1,f.now.Add(9*time.Minute));err==nil{t.Fatal("expired retry accepted")}
- r,err=svc.Worker(id,"start","start",1,f.now);checkState(t,r,err,core.Sending,2)
- r,err=svc.Worker(id,"sent","sent",2,f.now);checkState(t,r,err,core.Sent,3)
+ w:=newWorker(t,f,"worker-local")
+ claim:=w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix())
+ if _,err=svc.ApplyWorker(w.Permit,claim,f.now.Add(9*time.Minute));err==nil{t.Fatal("expired retry accepted")}
+ r,err=svc.ApplyWorker(w.Permit,claim,f.now);checkState(t,r,err,core.Sending,2)
+ sealed,err:=svc.EffectPacket(w.Permit,w.command(t,"effect","effect",2,2,0),f.now);must(t,err);if !bytes.Equal(sealed,raw){t.Fatal("leased bytes mismatch")}
+ r,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);checkState(t,r,err,core.Sent,3)
  if _,err=(core.Engine{Store:s}).Apply(recipientPrincipal,core.Command{ID:id,OpID:"bare-ack",Action:"ack",Expected:3});!errors.Is(err,core.ErrDenied){t.Fatalf("bare ack: %v",err)}
- stored,err:=svc.Stored(id,f.now);must(t,err)
+ stored,err:=svc.stored(id,f.now);must(t,err)
  decoded,proof,err:=Receive(f.trust,stored,f.identity,f.recipient,f.now);must(t,err)
  if !bytes.Equal(decoded,plain){t.Fatal("plaintext roundtrip mismatch")}
  wrong,err:=age.GenerateHybridIdentity();must(t,err)
@@ -125,7 +128,7 @@ func TestSealedArtifactDurableLifecycle(t *testing.T){
  r,ok,err:=reopened.Read(id);must(t,err);if !ok||r.State!=core.Completed||r.Version!=5{t.Fatalf("reopened %+v",r)}
  r,err=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
  r,err=svc.Ack(id,"ack",3,proof,f.now);checkState(t,r,err,core.Acked,4)
- retained,err:=svc.Stored(id,f.now);must(t,err);if !bytes.Equal(retained,raw){t.Fatal("sealed bytes changed")}
+ retained,err:=svc.stored(id,f.now);must(t,err);if !bytes.Equal(retained,raw){t.Fatal("sealed bytes changed")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-sealed-packet.json"),raw,0600))

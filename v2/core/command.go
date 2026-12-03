@@ -21,7 +21,7 @@ func validID(s string)bool{
 func (c Command) Validate()error{
  if !validID(c.ID)||!validID(c.OpID)||c.Expected>MaxVersion{return ErrInput}
  switch c.Action{
- case "submit","start","defer","sent","ack","complete","cancel","fail":return nil
+ case "submit","start","reclaim","defer","sent","ack","complete","cancel","fail":return nil
  default:return ErrInput
  }
 }

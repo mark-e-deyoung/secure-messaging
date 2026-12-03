@@ -87,11 +87,12 @@ func (e Engine) Apply(p Principal, cmd Command)(Record,error) {
  expectedID:=""
  switch cmd.Action {
  case "submit","cancel": expectedRole,expectedID="sender","demo-sender"
- case "start","defer","sent","fail": expectedRole,expectedID="worker","demo-worker"
+ case "start","reclaim","defer","sent","fail": expectedRole,expectedID="worker","demo-worker"
  case "ack","complete": expectedRole,expectedID="recipient","demo-recipient"
  default: return Record{},ErrInput
  }
  if p.Role!=expectedRole || p.ID!=expectedID { return Record{},ErrDenied }
+ if cmd.Action=="reclaim" { if _,ok:=e.Store.(interface{leaseBound()});!ok{return Record{},ErrDenied} }
  return e.Store.Apply(OperationKey{p.ID,cmd.OpID},cmd,func(r Record, exists bool)(Record,error){
   if !exists {
    if cmd.Action!="submit" {return Record{},ErrTransition}
@@ -102,6 +103,7 @@ func (e Engine) Apply(p Principal, cmd Command)(Record,error) {
   var next State
   switch cmd.Action {
   case "start": if r.State==Accepted||r.State==Deferred {next=Sending}
+  case "reclaim": if r.State==Sending {next=Sending}
   case "defer": if r.State==Sending {next=Deferred}
   case "sent": if r.State==Sending {next=Sent}
   case "ack": if r.State==Sent {next=Acked}

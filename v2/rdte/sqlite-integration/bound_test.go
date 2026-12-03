@@ -4,6 +4,7 @@ import (
  "errors"
  "path/filepath"
  "testing"
+ "time"
 
  "github.com/mark-e-deyoung/secure-messaging/v2/core"
 )
@@ -29,8 +30,12 @@ func TestBoundDataAtomicityAndReplay(t *testing.T){
  if _,err=bind(cmd,core.BoundSealed,[]byte("changed")).Apply(sender,cmd);!errors.Is(err,core.ErrConflict){t.Fatalf("changed replay %v",err)}
  e:=core.Engine{Store:s}
  if _,err=e.Apply(sender,cmd);!errors.Is(err,core.ErrConflict){t.Fatalf("metadata-only replay %v",err)}
- for _,c:=range []core.Command{{ID:cmd.ID,OpID:"start",Action:"start",Expected:1},{ID:cmd.ID,OpID:"sent",Action:"sent",Expected:2}}{
-  if _,err=e.Apply(worker,c);err!=nil{t.Fatal(err)}
+ now:=time.Unix(1000,0)
+ for i,c:=range []core.Command{{ID:cmd.ID,OpID:"start",Action:"start",Expected:1},{ID:cmd.ID,OpID:"sent",Action:"sent",Expected:2}}{
+  request:=core.LeaseRequest{Owner:"fixture-worker"}
+  if i==0{request.Until=now.Add(30*time.Second).Unix()}else{request.Fence=2}
+  lease,err:=s.BindFixtureLease(c,request,now);if err!=nil{t.Fatal(err)}
+  if _,err=(core.Engine{Store:lease}).Apply(worker,c);err!=nil{t.Fatal(err)}
  }
  ack:=core.Command{ID:cmd.ID,OpID:"ack",Action:"ack",Expected:3}
  if _,err=e.Apply(recipient,ack);!errors.Is(err,core.ErrDenied){t.Fatalf("unbound ack %v",err)}

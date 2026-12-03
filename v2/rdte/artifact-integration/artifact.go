@@ -191,7 +191,7 @@ func(s Service) Submit(raw []byte,op string,now time.Time)(core.Record,error){
  bound,err:=s.Store.BindFixtureData(cmd,core.BoundSealed,raw);if err!=nil{return core.Record{},err}
  return (core.Engine{Store:bound}).Apply(senderPrincipal,cmd)
 }
-func(s Service) Stored(id string,now time.Time)([]byte,error){
+func(s Service) stored(id string,now time.Time)([]byte,error){
  if s.Store==nil{return nil,errDenied}
  raw,ok,err:=s.Store.ReadBoundData(id,core.BoundSealed)
  if err!=nil{return nil,err};if !ok{return nil,errDenied}
@@ -199,20 +199,15 @@ func(s Service) Stored(id string,now time.Time)([]byte,error){
  if err!=nil||p.Manifest.Message!=id{return nil,errDenied}
  return raw,nil
 }
-func(s Service) Worker(id,op,action string,version uint64,now time.Time)(core.Record,error){
- if action!="start"&&action!="sent"&&action!="defer"&&action!="fail"{return core.Record{},errDenied}
- if _,err:=s.Stored(id,now);err!=nil{return core.Record{},err}
- return (core.Engine{Store:s.Store}).Apply(workerPrincipal,core.Command{ID:id,OpID:op,Action:action,Expected:version})
-}
 func(s Service) Ack(id,op string,version uint64,proof []byte,now time.Time)(core.Record,error){
- raw,err:=s.Stored(id,now);if err!=nil{return core.Record{},err}
+ raw,err:=s.stored(id,now);if err!=nil{return core.Record{},err}
  if err=VerifyReceipt(s.Trust,raw,proof,now);err!=nil{return core.Record{},err}
  cmd:=core.Command{ID:id,OpID:op,Action:"ack",Expected:version}
  bound,err:=s.Store.BindFixtureData(cmd,core.BoundReceipt,proof);if err!=nil{return core.Record{},err}
  return (core.Engine{Store:bound}).Apply(recipientPrincipal,cmd)
 }
 func(s Service) Complete(id,op string,version uint64,now time.Time)(core.Record,error){
- raw,err:=s.Stored(id,now);if err!=nil{return core.Record{},err}
+ raw,err:=s.stored(id,now);if err!=nil{return core.Record{},err}
  proof,ok,err:=s.Store.ReadBoundData(id,core.BoundReceipt)
  if err!=nil{return core.Record{},err};if !ok{return core.Record{},errDenied}
  if err=VerifyReceipt(s.Trust,raw,proof,now);err!=nil{return core.Record{},err}
