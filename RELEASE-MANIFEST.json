@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.11-rdte",
+  "release": "v0.2.0-alpha.12-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [

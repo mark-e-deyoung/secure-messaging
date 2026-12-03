@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.11'
+      - 'release/rdte-v0.2.0-alpha.12'
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,19 +46,9 @@ jobs:
       - name: Actual SQLite driver transaction and recovery suite
         run: go test -mod=readonly -race -v -count=3 ./...
       - name: Bounded queue backpressure, cancellation and drain
-        run: (cd ../.. && go test -race -v -count=3 -run '^TestWriterQueueBackpressureCancelAndDrain
         run: |
-          mkdir -p ../../out/sqlite-driver
-          cp go.mod go.sum ../../out/sqlite-driver/
-          go list -m all > ../../out/sqlite-driver/modules.txt
-          go version > ../../out/sqlite-driver/toolchain.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: sqlite-driver-qualification-lock
-          path: v2/out/sqlite-driver/
-          retention-days: 7
-          if-no-files-found: error
- ./core)
+          cd ../..
+          go test -race -v -count=3 -run '^TestWriterQueueBackpressureCancelAndDrain$' ./core
       - name: Capture candidate dependency lock
         run: |
           mkdir -p ../../out/sqlite-driver
