@@ -1,4 +1,4 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.13
+# Secure Messaging V2 — RDTE v0.2.0-alpha.14
 
 Sanitized, versioned synthetic qualification snapshot. No operational payloads, real credentials or production deployment. Exact admitted source blobs in RELEASE-MANIFEST.json.
 
@@ -11,6 +11,8 @@ Sanitized, versioned synthetic qualification snapshot. No operational payloads, 
 
 ## Run
 
-Go 1.27.4. From v2 run go test -race ./... and python rdte/sql_contract_probe.py. From v2/rdte/sqlite-integration run go mod download, go mod verify, go test -mod=readonly -race -v ./... with GCC. From v2/rdte/artifact-integration, existing locked local and Matrix qualification: go mod download, go mod verify, go test -mod=readonly -race -v ./... and python ../run_matrix_fixture.py artifact on a disposable Linux host with Docker and SM_ARTIFACT_OUT set. For the combined trial run go mod tidy -modfile=combined.mod, go mod verify -modfile=combined.mod, python ../run_matrix_fixture.py combined. Separate native SDK qualification in v2/rdte/matrix-e2ee-integration uses exact lock and python ../run_matrix_fixture.py e2ee. All Synapse test endpoints remain inside a network-disabled container; no operational credentials. Earlier DOE and platform/provider results remain scoped to their exact source and are not rerun here.
+Go 1.27.4. From v2 run go test -race ./... and python rdte/sql_contract_probe.py. From v2/rdte/sqlite-integration run go mod download, go mod verify, go test -mod=readonly -race -v ./... with GCC. From v2/rdte/artifact-integration, existing locked local and Matrix qualification: go mod download, go mod verify, go test -mod=readonly -race -v ./... and python ../run_matrix_fixture.py artifact on a disposable Linux host with Docker and SM_ARTIFACT_OUT set. For the combined trial run go mod tidy -modfile=combined.mod, python ../verify_combined_modules.py, python ../run_matrix_fixture.py combined. Separate native SDK qualification in v2/rdte/matrix-e2ee-integration uses exact lock and python ../run_matrix_fixture.py e2ee. All Synapse test endpoints remain inside a network-disabled container; no operational credentials. Earlier DOE and platform/provider results remain scoped to their exact source and are not rerun here.
 
 No production default or deployment is authorized by fixture tests. No private history, control/evidence files or operational endpoints in this snapshot.
+
+Targeted combined verification repair only. Native/SQLite/artifact independent regressions were exercised by alpha.13. Local replacements are verified against the exact admitted source manifest; external dependency graph and cache verified separately.
