@@ -2,6 +2,7 @@ package artifactintegration
 
 import (
  "bytes"
+ "crypto/ed25519"
  "encoding/json"
  "fmt"
  "io"
@@ -14,6 +15,7 @@ import (
  "time"
 
  "github.com/mark-e-deyoung/secure-messaging/v2/core"
+ "github.com/mark-e-deyoung/secure-messaging/v2/policy"
 )
 
 // Isolated HTTP client to the disposable loopback homeserver. Not a general
@@ -131,7 +133,22 @@ func TestMatrixArtifactDelivery(t *testing.T){
  if bytes.Contains(raw,plain[:32]){t.Fatal("plaintext marker in media")}
  path:=filepath.Join(t.TempDir(),"matrix.sqlite")
  db,store:=openStore(t,path)
- svc:=Service{Store:store,Trust:f.trust}
+ // Actual provider qualification now runs on a protected fresh DB.
+ // The injected logical clock is intentionally deterministic for fault
+ // placement; this does not qualify real clock or issuer availability.
+ registryPub,registryKey:=key(t)
+ _,checkpointStore:=openStore(t,path)
+ clock:=func()time.Time{return f.now}
+ verifier:=policy.RegistryVerifier{Registry:"synthetic-matrix-registry",Issuer:registryPub,Checkpoints:checkpointStore}
+ registry:=policy.RegistrySnapshot{Registry:verifier.Registry,Audience:policy.RegistryAudience,Epoch:1,NotBefore:f.now.Add(-time.Second).Unix(),Expires:f.now.Add(4*time.Minute).Unix()}
+ signedRegistry:=func()policy.SignedRegistrySnapshot{
+  raw,err:=policy.RegistrySigningBytes(registry);must(t,err)
+  return policy.SignedRegistrySnapshot{Body:registry,Signature:ed25519.Sign(registryKey,raw)}
+ }
+ one:=signedRegistry()
+ guard,err:=verifier.Authorize(one,[]string{"grant:"+f.grant.Body.ID},clock);must(t,err)
+ must(t,store.RequireFixtureTrust(guard.Scope))
+ svc:=Service{Store:store,Trust:f.trust,Registry:&RegistryGate{Verifier:verifier,Snapshot:one,Clock:clock}}
  id:=f.grant.Body.Message
  r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
  // Matrix transaction replay is scoped to the same authenticated session,
@@ -141,6 +158,24 @@ func TestMatrixArtifactDelivery(t *testing.T){
  r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
  effectCmd:=w.command(t,"effect","effect",2,2,0)
  intent,err:=svc.PrepareProviderEffect(w.Permit,effectCmd,f.now);must(t,err)
+ // Inject committed revocation before the non-idempotent provider effect.
+ // Independently verify that the old preflight cannot reserve or upload.
+ oldGuard,err:=verifier.Authorize(one,[]string{"grant:"+w.Permit.Body.ID},clock);must(t,err)
+ oldStore,err:=store.WithFixtureTrust(oldGuard);must(t,err)
+ owner,err:=hashValue(w.Permit);must(t,err)
+ registry.Epoch=2;registry.Revoked=[]string{"grant:"+w.Permit.Body.ID}
+ two:=signedRegistry()
+ if err=verifier.Observe(two,[]string{"grant:"+w.Permit.Body.ID},f.now);err!=policy.ErrRegistryDenied{t.Fatalf("expected committed revocation denial %v",err)}
+ if _,err=oldStore.ReserveFixtureUpload(id,owner,2,f.now,scope);err!=core.ErrTrustRollback{t.Fatalf("stale provider reservation %v",err)}
+ svc.Registry=&RegistryGate{Verifier:verifier,Snapshot:two,Clock:clock}
+ if _,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);err!=policy.ErrRegistryDenied{t.Fatalf("revoked worker reservation %v",err)}
+ still,ok,err:=store.ReadFixtureEffect(id);must(t,err)
+ if !ok||still!=intent||still.Stage!=core.EffectIntent{t.Fatal("revocation changed provider journal")}
+ // Reclaim with an unrevoked permit after the original logical lease expires.
+ f.now=f.now.Add(60*time.Second)
+ w=newScopedWorker(t,f,"worker-matrix-recovery",scope)
+ r,err=svc.ApplyWorker(w.Permit,w.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
+ effectCmd=w.command(t,"effect-recovered","effect",3,3,0)
  reserved,stored,err:=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
  if intent.ID!=reserved.ID{t.Fatal("effect identity changed")}
  // Recheck exact membership immediately before the external effect.
@@ -165,7 +200,7 @@ func TestMatrixArtifactDelivery(t *testing.T){
  replayPending,err:=svc.PrepareProviderPublish(w.Permit,effectCmd,f.now);must(t,err)
  if replayPending!=pending{t.Fatal("provider intent changed after response loss")}
  if replay:=sendEvent(t,a,room.ID,artifactEvent,replayPending.ID,content);replay!=event{t.Fatal("Matrix transaction replay changed event")}
- if _,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",2,2,0),f.now);err==nil{t.Fatal("bare worker acceptance permitted")}
+ if _,err=svc.ApplyWorker(w.Permit,w.command(t,"sent","sent",3,3,0),f.now);err==nil{t.Fatal("bare worker acceptance permitted")}
  status,_,err:=matrixCall("GET",roomPath(room.ID)+"/event/"+url.PathEscape(event),c.Token,"",nil);must(t,err)
  if status!=403&&status!=404{t.Fatalf("outsider room event status=%d",status)}
  must(t,exactMembers(room.ID,a,b))
@@ -176,15 +211,15 @@ func TestMatrixArtifactDelivery(t *testing.T){
  received:=downloadCiphertext(t,b,ref.URI)
  if !bytes.Equal(received,stored)||digest(received)!=ref.SHA{t.Fatal("media bytes changed")}
  acceptance:=observerProof(t,f,pending,uri,event,"event_verified",f.now)
- r,err=svc.AcceptProvider(w.Permit,w.command(t,"sent","sent",2,2,0),acceptance,f.now);checkState(t,r,err,core.Sent,3)
+ r,err=svc.AcceptProvider(w.Permit,w.command(t,"sent","sent",3,3,0),acceptance,f.now);checkState(t,r,err,core.Sent,4)
  decoded,proof,err:=Receive(f.trust,received,f.identity,f.recipient,f.now);must(t,err)
  if !bytes.Equal(decoded,plain){t.Fatal("artifact roundtrip failed")}
  ackEvent:=sendEvent(t,b,room.ID,receiptEvent,"receipt-txn-1",map[string]any{"proof":proof})
  got:=receiveEvent(t,a,room.ID,ackEvent,receiptEvent,b.ID)
  var ack struct{Proof []byte `json:"proof"`}
  must(t,json.Unmarshal(got.Content,&ack))
- r,err=svc.Ack(id,"ack",3,ack.Proof,f.now);checkState(t,r,err,core.Acked,4)
- r,err=svc.Complete(id,"complete",4,f.now);checkState(t,r,err,core.Completed,5)
+ r,err=svc.Ack(id,"ack",4,ack.Proof,f.now);checkState(t,r,err,core.Acked,5)
+ r,err=svc.Complete(id,"complete",5,f.now);checkState(t,r,err,core.Completed,6)
  // Additional joined account must cause the fixture admission check to fail.
  matrixJSON(t,"POST",roomPath(room.ID)+"/invite",a.Token,map[string]string{"user_id":c.ID},nil)
  matrixJSON(t,"POST","/_matrix/client/v3/join/"+url.PathEscape(room.ID),c.Token,map[string]any{},nil)
@@ -195,11 +230,11 @@ func TestMatrixArtifactDelivery(t *testing.T){
    "qualification":"synthetic Matrix media / custom room events, application-layer age encryption",
    "room_e2ee":false,"actual_homeserver":true,"authenticated_media":true,"matrix_event_replay":true,
    "outsider_event_denied":true,"unexpected_member_denied":true,"receipt_signature_verified":true,
-   "provider_effect_id":pending.ID,"ambiguous_upload_blocked":true,"provider_acceptance_observed":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),
+   "provider_effect_id":pending.ID,"transaction_trust_required":true,"revoked_worker_denied_before_upload":true,"replacement_worker_reclaimed":true,"registry_epoch":2,"ambiguous_upload_blocked":true,"provider_acceptance_observed":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),
   },"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),ack.Proof,0600))
  }
- t.Log("actual Matrix authenticated media upload/download, signed artifact and receipt, event replay, outsider and extra-member denial PASS")
+ t.Log("actual guarded Matrix delivery, committed revocation before upload, replacement worker reclaim, verified receipt and replay PASS")
 }

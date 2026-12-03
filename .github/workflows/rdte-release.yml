@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.9'
+      - 'release/rdte-v0.2.0-alpha.10'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,108 @@ env:
   GOFLAGS: -mod=readonly
   GIT_TERMINAL_PROMPT: '0'
 jobs:
+  sqlite-driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/sqlite-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          gcc --version
+      - name: Verify pinned driver and dependency lock
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Actual SQLite driver transaction and recovery suite
+        run: go test -mod=readonly -race -v -count=3 ./...
+      - name: Capture candidate dependency lock
+        run: |
+          mkdir -p ../../out/sqlite-driver
+          cp go.mod go.sum ../../out/sqlite-driver/
+          go list -m all > ../../out/sqlite-driver/modules.txt
+          go version > ../../out/sqlite-driver/toolchain.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sqlite-driver-qualification-lock
+          path: v2/out/sqlite-driver/
+          retention-days: 7
+          if-no-files-found: error
+  artifact-delivery:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [local, matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/artifact-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/artifact-${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Verify retained artifact module lock and checksums
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          test "$(go list -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Repeated admission, sealed persistence, signature and recovery tests
+        if: matrix.scenario == 'local'
+        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery)$' ./...
+      - name: Actual isolated Matrix authenticated media and signed receipt
+        if: matrix.scenario == 'matrix'
+        run: python ../run_matrix_fixture.py
+      - name: Retain exact candidate module lock and synthetic output
+        run: |
+          mkdir -p "$SM_ARTIFACT_OUT"
+          cp go.mod go.sum "$SM_ARTIFACT_OUT/"
+          go list -m all > "$SM_ARTIFACT_OUT/modules.txt"
+          go version > "$SM_ARTIFACT_OUT/toolchain.txt"
+          python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: artifact-${{ matrix.scenario }}-synthetic
+          path: v2/out/artifact-${{ matrix.scenario }}/
+          retention-days: 7
+          if-no-files-found: error
   matrix-native-e2ee:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -37,10 +139,11 @@ jobs:
         run: |
           python ../../../.github/scripts/check-release.py
           test "$(go env GOVERSION)" = go1.27.4
-      - name: Acquire pinned SDK candidate and verify checksums
+      - name: Verify retained SDK lock and checksums
         run: |
-          go mod tidy
+          go mod download
           go mod verify
+          git diff --exit-code -- go.mod go.sum
           test "$(go list -m -f '{{.Version}}' maunium.net/go/mautrix)" = v0.33.0
       - name: Native encrypted Matrix room and exact device pins
         run: python ../run_matrix_fixture.py e2ee
@@ -55,5 +158,80 @@ jobs:
         with:
           name: matrix-native-e2ee-qualification
           path: v2/out/matrix-e2ee/
+          retention-days: 7
+          if-no-files-found: error
+  doe:
+    strategy:
+      fail-fast: false
+      matrix:
+        track: [storage, crypto]
+        block: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_DOE_BLOCK: ${{ matrix.block }}
+      SM_DOE_OUT: ${{ github.workspace }}/v2/out/doe-${{ matrix.track }}-${{ matrix.block }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Execute randomized independent block (no race instrumentation)
+        run: |
+          case '${{ matrix.track }}' in
+            storage) cd sqlite-integration; name=TestDOEStorage ;;
+            crypto) cd artifact-integration; name=TestDOECrypto ;;
+            *) exit 2 ;;
+          esac
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          go test -mod=readonly -v -count=1 -timeout=120s -run "^${name}$" .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe-${{ matrix.track }}-${{ matrix.block }}
+          path: ${{ env.SM_DOE_OUT }}/trials.json
+          retention-days: 7
+          if-no-files-found: error
+  doe-analysis:
+    if: always()
+    needs: [doe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: doe-*
+          path: doe-input
+      - name: Verify source and analyze paired independent runner blocks
+        run: |
+          python .github/scripts/check-release.py
+          python v2/rdte/doe/analyze.py --input doe-input --output doe-analysis --source "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe-analysis
+          path: doe-analysis/
           retention-days: 7
           if-no-files-found: error

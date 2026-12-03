@@ -1,0 +1,84 @@
+{
+  "version": "sm-doe-001",
+  "seed": 261203,
+  "blocks": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "fixed": {
+    "go": "go1.27.4",
+    "gomaxprocs": 2,
+    "runner": "ubuntu-latest",
+    "race": false,
+    "workload": "synthetic only",
+    "storage": "WAL; FULL; immediate; two independent handles; 2 connections per handle",
+    "clock": "fixed trusted fixture time within each cell"
+  },
+  "tracks": {
+    "storage": {
+      "operations": 32,
+      "factors": [
+        {
+          "name": "concurrency",
+          "levels": [
+            1,
+            8
+          ]
+        },
+        {
+          "name": "bytes",
+          "levels": [
+            4096,
+            262144
+          ]
+        },
+        {
+          "name": "guarded",
+          "levels": [
+            0,
+            1
+          ]
+        }
+      ],
+      "phase1": "submit including preflight when guarded",
+      "phase2": "identical replay including preflight when guarded"
+    },
+    "crypto": {
+      "operations": 16,
+      "factors": [
+        {
+          "name": "concurrency",
+          "levels": [
+            1,
+            4
+          ]
+        },
+        {
+          "name": "bytes",
+          "levels": [
+            4096,
+            262144
+          ]
+        }
+      ],
+      "phase1": "age seal and signed manifest",
+      "phase2": "receive, decrypt and verify signed recipient receipt"
+    }
+  },
+  "analysis": {
+    "unit": "fresh cell database or independent endpoint fixture set; runner block is paired replicate",
+    "responses": [
+      "successful_logical_operations_per_second",
+      "median_operation_ms",
+      "p95_operation_ms",
+      "packet_bytes"
+    ],
+    "thresholds": {
+      "correctness_failures": 0,
+      "material_ratio": 1.15
+    },
+    "decision": "Screening only: prioritize an effect when its geometric high/low ratio exceeds 1.15 or falls below 1/1.15 and its two-sided 95% block-level t interval excludes one. Report all main effects and two-factor interactions, no multiple-testing correction; confirmation on new blocks required. Security configuration never selected by speed alone."
+  }
+}

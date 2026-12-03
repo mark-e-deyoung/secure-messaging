@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.9-rdte",
+  "release": "v0.2.0-alpha.10-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -140,6 +140,10 @@
       "git_blob": "c25558f9a48a49ba96fb6093d6fdd8f34d43db59"
     },
     {
+      "path": "v2/rdte/artifact-integration/doe_test.go",
+      "git_blob": "3ad1ddb671cfadfb09c7c93a4f7ff630c22ba308"
+    },
+    {
       "path": "v2/rdte/artifact-integration/ese_artifact_windows_test.go",
       "git_blob": "73025d45971f2ae4e5cd65108c3e45d4f3bf17ec"
     },
@@ -153,7 +157,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
-      "git_blob": "8aa1507f7c29462fe6344d421b80b445c749570c"
+      "git_blob": "d6e6d0942661e53779b0564deec135af76ebd224"
     },
     {
       "path": "v2/rdte/artifact-integration/provider_test.go",
@@ -180,6 +184,18 @@
       "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
+      "path": "v2/rdte/doe/analyze.py",
+      "git_blob": "859fc88898acfd23e66e203c89e96444ec37e7de"
+    },
+    {
+      "path": "v2/rdte/doe/design.json",
+      "git_blob": "e0239245b6f4c56890b117ba7187fa5f82bb272a"
+    },
+    {
+      "path": "v2/rdte/doe/run.go",
+      "git_blob": "395b612e81106f9a163c1b71ac08051dea690430"
+    },
+    {
       "path": "v2/rdte/install_temurin.py",
       "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
     },
@@ -189,7 +205,11 @@
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/go.mod",
-      "git_blob": "8d91d986f35cd3550adcc3128df0983a171289ab"
+      "git_blob": "03358e54ab69b11965e54ca2bb0bc936d7eb641e"
+    },
+    {
+      "path": "v2/rdte/matrix-e2ee-integration/go.sum",
+      "git_blob": "ec23559e2c6b515613fd7323f18085002e54fde7"
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/room_test.go",
@@ -222,6 +242,10 @@
     {
       "path": "v2/rdte/sqlite-integration/bound_test.go",
       "git_blob": "405af8f65af9c80122f2d9bea2b1b98e09586431"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/doe_test.go",
+      "git_blob": "5ed3953b1c0e47f9ff9c5b477aa51952fa0bae42"
     },
     {
       "path": "v2/rdte/sqlite-integration/effect_test.go",
@@ -272,7 +296,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "No private project history, work ledger, private dependencies, real credentials or operational data. Synthetic pinned registry and direct Matrix device enrollment only; no production trust, durable crypto store or production SDK. No exactly-once remote effect claim.",
+  "excluded": "Synthetic experiments and qualification only; no private development history, credentials, operational data or endpoints. Unguarded storage is a negative control, never a production configuration. Native room encryption remains independent of application artifact encryption. No production trust or deployment claim.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
