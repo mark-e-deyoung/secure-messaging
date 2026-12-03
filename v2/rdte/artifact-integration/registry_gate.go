@@ -16,7 +16,7 @@ type RegistryGate struct{
  Snapshot policy.SignedRegistrySnapshot
  Clock func()time.Time
 }
-func(s Service)guardedStore(raw []byte,worker *WorkerGrant,now time.Time)(*core.SQLite,error){
+func(s Service)guardedStore(raw []byte,worker *WorkerGrant,now time.Time,scopes ...string)(*core.SQLite,error){
  if s.Store==nil{return nil,errDenied}
  if s.Registry==nil{return s.Store,nil}
  g:=s.Registry
@@ -30,6 +30,7 @@ func(s Service)guardedStore(raw []byte,worker *WorkerGrant,now time.Time)(*core.
   subjects=append(subjects,"grant:"+worker.ID,"key:"+digest(worker.SigningKey),"provider:"+worker.ProviderScope)
   limits=append(limits,worker.Expires)
  }
+ for _,scope:=range scopes{if !validScope(scope){return nil,errDenied};subjects=append(subjects,"provider:"+scope)}
  verifier:=g.Verifier
  verifier.Checkpoints=s.Store
  guard,err:=verifier.Authorize(g.Snapshot,subjects,g.Clock,limits...);if err!=nil{return nil,err}

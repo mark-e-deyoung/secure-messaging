@@ -55,8 +55,6 @@ def main():
     import hashlib
     for entry in manifest["source_files"]:
         path=ROOT.parent/entry["path"]
-        if path==MODULE/"combined.mod":
-            continue # generated lock; original source verified before tidy
         raw=path.read_bytes()
         blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
         if blob!=entry["git_blob"]:
@@ -72,10 +70,8 @@ def main():
         observed[(m["Path"],m["Version"])]=(m["Sum"],m["GoModSum"])
     if set(observed)!={(p,v) for p,v in external.items()}:
         raise RuntimeError("external module download incomplete")
-    # Explicit graph-wide downloads may not persist checksums for modules
-    # outside the package import closure. Every observed h1 is from Go's
-    # public-sumdb-verified download, not calculated from untrusted input.
-    # Preserve all existing checksums and refuse any contradictory value.
+    # The retained full-graph lock must already contain every observed
+    # h1. No acquisition, checksum addition or lock rewrite is authorized.
     lock=MODULE/"combined.sum"
     known={}
     for line in lock.read_text().splitlines():
@@ -83,17 +79,14 @@ def main():
         if (p,v) in known and known[p,v]!=h:
             raise RuntimeError("contradictory existing module checksums")
         known[p,v]=h
-    added=0
     for (p,v),(s,g) in sorted(observed.items()):
         for key,h in (((p,v),s),((p,v+"/go.mod"),g)):
             if key in known:
                 if known[key]!=h:
                     raise RuntimeError("external checksum contradicts retained lock")
             else:
-                known[key]=h
-                added+=1
-    lock.write_text("".join(f"{p} {v} {h}\n" for (p,v),h in sorted(known.items())))
-    print(f"retained {added} additional checksum-verified graph entries")
+                raise RuntimeError("external checksum absent from retained lock")
+    print("full graph checksums match retained lock")
     # Verify extracted directories and cached ZIPs for the exact external
     # graph using Go's standard verifier, excluding only the known local
     # modules which were checked against the Git blob manifest above.

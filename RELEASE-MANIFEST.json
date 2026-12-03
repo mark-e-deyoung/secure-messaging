@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.16-rdte",
+  "release": "v0.2.0-alpha.17-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -93,11 +93,19 @@
     },
     {
       "path": "v2/core/lease.go",
-      "git_blob": "325d80bea09dd18da6116d08d79dce1dbe57f06c"
+      "git_blob": "3a682b5dd539235cba935225ae16393b6cfac1c5"
+    },
+    {
+      "path": "v2/core/migrate_sqlite.go",
+      "git_blob": "003bc6996e4e3009a98bf15f7187fd6fece9727f"
+    },
+    {
+      "path": "v2/core/return_wire.go",
+      "git_blob": "aff8f8ae66313886de580af9b1c4ea00e78b57ab"
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "2242415094ffc7dcfc4a853eaf704f7fddb24a76"
+      "git_blob": "8612cfc4e185e79db99b892ecc790bb1169b1940"
     },
     {
       "path": "v2/core/trust_checkpoint.go",
@@ -153,11 +161,19 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "d651c9b902a4631ee6a01bf120bcb51b638356ff"
+      "git_blob": "beb905219fb822a339e5a3dc96a78a444706961d"
     },
     {
       "path": "v2/rdte/artifact-integration/combined.mod",
-      "git_blob": "f7fdfb4656ca1f30b65be3cb8ee1248f115f385b"
+      "git_blob": "d4176c6f6383e29fba666f3939cd22b546303a40"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/combined.sum",
+      "git_blob": "0934dd9db9003ce9b2b76f2d4fc8858622c948f1"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/custody_test.go",
+      "git_blob": "e4294c92379abea70fbe73d619b3d6ab16aa8462"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_next_linux_test.go",
@@ -197,7 +213,15 @@
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate.go",
-      "git_blob": "587715381dc24dbb47aaa6932950d1cdfed54149"
+      "git_blob": "b142d11cfd299c4fb461595f8773c6fe0309b82a"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/return_wire_test.go",
+      "git_blob": "35d9f63e5d32e606c36f217fb79ed2175fd32f02"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/return_wire.go",
+      "git_blob": "868cd167b4cc4950d40ef19ec742cd2db58e02c8"
     },
     {
       "path": "v2/rdte/artifact-integration/wire.go",
@@ -245,7 +269,7 @@
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/fixture/fixture.go",
-      "git_blob": "57286e7243265d60d06877fc655837b3d51d419e"
+      "git_blob": "5414f9fee7c76e893b564d22aeb37c7fb6225578"
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/go.mod",
@@ -277,11 +301,11 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "18892f0ffbb8aae21bfeeca4748c9609103cb545"
+      "git_blob": "3783c62b8d1aa28f077d9dfb44426f961c153ef6"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
-      "git_blob": "fe5543bf54f9ea884ddd6bc7f1df45cb10fe48ee"
+      "git_blob": "5d3c6438bde5c71803df95769086ca2229884ee9"
     },
     {
       "path": "v2/rdte/sqlite-integration/bound_test.go",
@@ -312,6 +336,10 @@
       "git_blob": "1db848184c64cf4746c376f81bfe064d34044012"
     },
     {
+      "path": "v2/rdte/sqlite-integration/migration_test.go",
+      "git_blob": "09381baaf8efd5a848d80c3ade510357ac576fe8"
+    },
+    {
       "path": "v2/rdte/sqlite-integration/registry_test.go",
       "git_blob": "502f3fd59887f861b5131be0ed5a688f40dc6f3c"
     },
@@ -329,7 +357,7 @@
     },
     {
       "path": "v2/rdte/verify_combined_modules.py",
-      "git_blob": "d9ee9abfca6d289f23d6d45eff73081e86301c0e"
+      "git_blob": "dac7f68791db45c07db4e236ac08743bd47b6e13"
     },
     {
       "path": "v2/rdte/webrtc-integration/go.mod",
@@ -352,7 +380,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only; no private development history, credentials, operational data or endpoints. Native Matrix and age combined trial uses direct device pins and memory crypto custody; no production identity, schema migration or exactly-once effect claim. SQLite schema 2 requires fresh qualification database.",
+  "excluded": "Synthetic qualification only; no private development history, credentials, operational data or endpoints. Native Matrix combined fixture and separate encrypted SDK pickle custody test use disposable keys and direct pins; no production identity, arbitrary-crash recovery, full database encryption or exactly-once effect claim. SQLite schema 3; explicit offline metadata-only 2-to-3 migration, no active/sealed migration.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

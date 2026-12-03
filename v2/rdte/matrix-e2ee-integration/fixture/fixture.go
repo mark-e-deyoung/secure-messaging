@@ -26,7 +26,7 @@ var errTrust=errors.New("fixture_room_or_device_trust_denied")
 type Endpoint struct {
  Client *mautrix.Client
  Machine *crypto.OlmMachine
- Store *crypto.MemoryStore
+ Store crypto.Store
  since string
 }
 func Must(t *testing.T,err error,label string){
@@ -34,7 +34,7 @@ func Must(t *testing.T,err error,label string){
  // Do not echo SDK HTTP errors (they may include credential-bearing bodies).
  if err!=nil{t.Fatalf("%s failed (%T)",label,err)}
 }
-func Login(t *testing.T,ctx context.Context,user,device string)*Endpoint{
+func LoginClient(t *testing.T,ctx context.Context,user,device string)*mautrix.Client{
  t.Helper()
  cli,err:=mautrix.NewClient(origin,"","");Must(t,err,"Client creation")
  cli.Client=&http.Client{Transport:&http.Transport{Proxy:nil},Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
@@ -44,17 +44,26 @@ func Login(t *testing.T,ctx context.Context,user,device string)*Endpoint{
  Must(t,err,"fixture Login")
  who,err:=cli.Whoami(ctx);Must(t,err,"whoami")
  if who.UserID!=id.UserID("@"+user+":fixture.invalid")||who.DeviceID!=id.DeviceID(device)||cli.UserID!=who.UserID||cli.DeviceID!=who.DeviceID{t.Fatal("device identity mismatch")}
+ return cli
+}
+func Attach(t *testing.T,ctx context.Context,cli *mautrix.Client,store crypto.Store,fresh bool)*Endpoint{
+ t.Helper()
  cli.StateStore=mautrix.NewMemoryStateStore()
- state,ok:=cli.StateStore.(crypto.StateStore);if !ok{t.Fatal("state Store not crypto compatible")}
- mem:=crypto.NewMemoryStore(nil)
- Machine:=crypto.NewOlmMachine(cli,&cli.Log,mem,state)
- Machine.SendKeysMinTrust=id.TrustStateVerified
- Machine.ShareKeysMinTrust=id.TrustStateVerified
- Machine.DisableDecryptKeyFetching=true
- Must(t,Machine.Load(ctx),"olm account")
- Must(t,Machine.ShareKeys(ctx,-1),"device and one-time key upload")
- t.Cleanup(Machine.Destroy)
- return &Endpoint{Client:cli,Machine:Machine,Store:mem}
+ state,ok:=cli.StateStore.(crypto.StateStore);if !ok{t.Fatal("state store not crypto compatible")}
+ existing,err:=store.GetAccount(ctx);Must(t,err,"stored crypto account")
+ if fresh!=(existing==nil){t.Fatal("unexpected crypto account presence")}
+ machine:=crypto.NewOlmMachine(cli,&cli.Log,store,state)
+ machine.SendKeysMinTrust=id.TrustStateVerified
+ machine.ShareKeysMinTrust=id.TrustStateVerified
+ machine.DisableDecryptKeyFetching=true
+ Must(t,machine.Load(ctx),"olm account")
+ if fresh{Must(t,machine.ShareKeys(ctx,-1),"device and one-time key upload")}
+ t.Cleanup(machine.Destroy)
+ return &Endpoint{Client:cli,Machine:machine,Store:store}
+}
+func Login(t *testing.T,ctx context.Context,user,device string)*Endpoint{
+ t.Helper()
+ return Attach(t,ctx,LoginClient(t,ctx,user,device),crypto.NewMemoryStore(nil),true)
 }
 func(e *Endpoint)Sync(t *testing.T,ctx context.Context){
  t.Helper()
@@ -144,8 +153,11 @@ func DecryptVerified(t *testing.T,ctx context.Context,e *Endpoint,room id.RoomID
 
 
 func OpenPair(t *testing.T,ctx context.Context)(*Endpoint,*Endpoint,id.RoomID,[]*id.Device){
+ return OpenPairWith(t,ctx,Login)
+}
+func OpenPairWith(t *testing.T,ctx context.Context,login func(*testing.T,context.Context,string,string)*Endpoint)(*Endpoint,*Endpoint,id.RoomID,[]*id.Device){
  t.Helper()
- a,b:=Login(t,ctx,"sender","FIXTURE-E2EE-SENDER"),Login(t,ctx,"recipient","FIXTURE-E2EE-RECIPIENT")
+ a,b:=login(t,ctx,"sender","FIXTURE-E2EE-SENDER"),login(t,ctx,"recipient","FIXTURE-E2EE-RECIPIENT")
  ap,bp:=a.Machine.OwnIdentity(),b.Machine.OwnIdentity()
  pins:=[]*id.Device{ap,bp}
  empty:=""

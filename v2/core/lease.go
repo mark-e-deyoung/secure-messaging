@@ -47,7 +47,7 @@ func(l *leasedStore)Read(id string)(Record,bool,error){return l.store.Read(id)}
 func(l *leasedStore)Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
  if cmd!=l.cmd{return Record{},ErrDenied}
  kind:=BoundKind("");if len(l.acceptance)>0{kind=BoundProvider}
- return l.store.apply(key,cmd,decide,kind,l.acceptance,&l.input)
+ return l.store.apply(key,cmd,decide,kind,l.acceptance,&l.input,nil)
 }
 func readLease(ctx context.Context,q rowQueryer,id string)(WorkerLease,bool,error){
  var l WorkerLease

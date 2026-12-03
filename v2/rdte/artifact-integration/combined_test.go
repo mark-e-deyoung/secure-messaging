@@ -92,7 +92,7 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  if err=verifier.Observe(two,snapshot.Revoked,f.now);err!=policy.ErrRegistryDenied{t.Fatalf("revocation: %v",err)}
  svc.Registry=&RegistryGate{Verifier:verifier,Snapshot:two,Clock:clock}
  if _,_,err=svc.RecoverEncryptedProviderPublish(w.Permit,effect,f.now);err==nil{t.Fatal("revoked replay allowed")}
- must(t,db.Close());_,store=openStore(t,path);svc.Store=store
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
  f.now=f.now.Add(60*time.Second)
  replacement:=newScopedWorker(t,f,"native-replacement",scope)
  r,err=svc.ApplyWorker(replacement.Permit,replacement.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
@@ -122,15 +122,43 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  r,err=svc.AcceptProvider(replacement.Permit,finish,proof,f.now);checkState(t,r,err,core.Sent,4)
  decoded,receipt,err:=Receive(f.trust,received,f.identity,f.recipient,f.now);must(t,err)
  if !bytes.Equal(decoded,plain){t.Fatal("artifact decryption mismatch")}
- // Recipient receipt is encrypted in native room; durable staging of the
- // return receipt itself remains a separate recovery qualification gate.
+ // Native return publication uses a separate reverse-session scope.
+ // No receipt transport fallback and no re-encryption during replay.
+ returnScope,err:=hashValue([]string{matrixOrigin,bu.ID,bu.Device,room.String(),au.ID,au.Device,string(bp.SigningKey),string(bp.IdentityKey),string(ap.SigningKey),string(ap.IdentityKey),"native-return-v1",digest([]byte(bu.Token))});must(t,err)
  receiptBody,err:=canonical(struct{Proof []byte}{receipt});must(t,err)
- rid:=mf.Send(t,ctx,b,room,pins,string(receiptBody),"receipt-"+recovered.ID)
- ack:=mf.GetEncrypted(t,ctx,a,room,rid,bp.UserID,string(receiptBody))
+ receiptWire:=mf.Encrypt(t,ctx,b,room,pins,string(receiptBody))
+ stageReturn,err:=svc.StageNativeReturn(msg,returnScope,4,receipt,receiptWire,f.now);must(t,err)
+ if stageReturn.WireSHA256!=digest(receiptWire){t.Fatal("return wire digest")}
+ if _,err=svc.StageNativeReturn(msg,returnScope,4,receipt,[]byte("changed"),f.now);err!=core.ErrConflict{t.Fatalf("return overwrite %v",err)}
+ if _,err=svc.Ack(msg,"bare-ack",4,receipt,f.now);err==nil{t.Fatal("native ack bypass")}
+ // Reopen before dispatch, and again after the first remote result.
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+ readyReturn,returnWire,err:=svc.RecoverNativeReturn(msg,returnScope,4,f.now);must(t,err)
+ if readyReturn!=stageReturn||!bytes.Equal(returnWire,receiptWire){t.Fatal("return bytes changed")}
+ mf.Must(t,mf.CheckRoom(ctx,b,room,pins),"return publish trust")
+ rid:=publishStaged(t,bu,room.String(),readyReturn.TxnID,returnWire)
+ must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+ readyAgain,replayedReturn,err:=svc.RecoverNativeReturn(msg,returnScope,4,f.now);must(t,err)
+ if readyAgain!=stageReturn||!bytes.Equal(replayedReturn,receiptWire){t.Fatal("return replay bytes changed")}
+ mf.Must(t,mf.CheckRoom(ctx,b,room,pins),"return replay trust")
+ if replay:=publishStaged(t,bu,room.String(),readyAgain.TxnID,replayedReturn);replay!=rid{t.Fatal("return transaction changed event")}
+ remoteAck:=receiveEvent(t,au,room.String(),rid,"m.room.encrypted",bu.ID)
+ var expectedAck,actualAck map[string]any
+ must(t,json.Unmarshal(replayedReturn,&expectedAck));must(t,json.Unmarshal(remoteAck.Content,&actualAck))
+ if !reflect.DeepEqual(expectedAck,actualAck){t.Fatal("return ciphertext observation mismatch")}
+ ack:=mf.GetEncrypted(t,ctx,a,room,id.EventID(rid),bp.UserID,string(receiptBody))
  ackBody:=mf.Decrypt(t,ctx,a,room,ack,bp)
  var signedAck struct{Proof []byte}
  must(t,json.Unmarshal([]byte(ackBody),&signedAck))
- r,err=svc.Ack(msg,"ack",4,signedAck.Proof,f.now);checkState(t,r,err,core.Acked,5)
+ witness:=ReturnWitness{Message:msg,EffectID:recovered.ID,Scope:returnScope,TxnID:stageReturn.TxnID,WireSHA256:stageReturn.WireSHA256,ProofSHA256:digest(signedAck.Proof),RemoteID:rid,Issued:f.now.Unix()}
+ signature,err:=sign(f.observer,"return-witness",witness);must(t,err)
+ signedWitness:=SignedReturnWitness{witness,signature}
+ badWitness:=witness;badWitness.WireSHA256=digest([]byte("wrong"))
+ badSig,err:=sign(f.observer,"return-witness",badWitness);must(t,err)
+ if _,err=svc.AckNativeReturn(msg,"ack",4,signedAck.Proof,SignedReturnWitness{badWitness,badSig},f.now);err==nil{t.Fatal("wrong return witness accepted")}
+ r,err=svc.AckNativeReturn(msg,"ack",4,signedAck.Proof,signedWitness,f.now);checkState(t,r,err,core.Acked,5)
+ again,err:=svc.AckNativeReturn(msg,"ack",4,signedAck.Proof,signedWitness,f.now);if err!=nil||again!=r{t.Fatal("return receipt replay mismatch")}
+ if _,_,err=svc.RecoverNativeReturn(msg,returnScope,4,f.now);err==nil{t.Fatal("completed return still dispatchable")}
  r,err=svc.Complete(msg,"complete",5,f.now);checkState(t,r,err,core.Completed,6)
  extra:=mf.Login(t,ctx,"recipient","FIXTURE-E2EE-UNVERIFIED")
  extra.Sync(t,ctx)
@@ -139,7 +167,7 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
