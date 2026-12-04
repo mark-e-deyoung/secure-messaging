@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.18-rdte",
+  "release": "v0.2.0-alpha.19-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -209,7 +209,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/publisher_crash_test.go",
-      "git_blob": "d66de33439f7ca2b1bfd17c13473386fd59d6b7d"
+      "git_blob": "89b0e1e37e2b7c5c0542143fb32432b9e99ecf49"
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate_test.go",

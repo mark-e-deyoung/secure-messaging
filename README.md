@@ -1,4 +1,4 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.18
+# Secure Messaging V2 — RDTE v0.2.0-alpha.19
 
 Sanitized synthetic qualification source snapshot, not an operational release. No real credentials, operational payloads, private development history or production endpoints. Exact source allowlist and module locks are verified before executing tests.
 
@@ -15,3 +15,6 @@ Existing combined native Matrix/age artifact delivery plus a separate crash scen
 Offline SQLite VACUUM INTO backup/restore rehearsal of active schema-3 native return state with exact backup bytes, external signed current epoch re-observation, stale guard denial and exact replay. Restored DB alone cannot detect rollback; this is not an autonomous restore service or active-schema migration.
 
 Go 1.27.4. Nested modules use exact retained locks and readonly mode; combined graph verifier is required. Native Matrix disposable scenarios run python ../run_matrix_fixture.py combined, custody or crash from v2/rdte/artifact-integration. All real network effects stay in network-disabled local Synapse containers. Do not expose demo services beyond loopback. Existing independent correctness regressions remain gates.
+
+## Targeted correction
+This snapshot removes one unused test import found by alpha.18 combined build. Only the combined/custody/crash jobs run; DOE-004 and backup results are retained at their original source, not rerun or silently altered.

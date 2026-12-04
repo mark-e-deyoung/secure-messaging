@@ -17,7 +17,6 @@ import (
  "testing"
  "time"
 
- "github.com/mark-e-deyoung/secure-messaging/v2/core"
  "github.com/mark-e-deyoung/secure-messaging/v2/policy"
  "maunium.net/go/mautrix"
  "maunium.net/go/mautrix/crypto/olm"
