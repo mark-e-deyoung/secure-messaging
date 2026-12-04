@@ -2,7 +2,7 @@ name: Sanitized SDK fixture qualification
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.27-sdk.1'
+      - 'release/rdte-v0.2.0-alpha.27-sdk.2'
   workflow_dispatch:
 permissions:
   contents: read

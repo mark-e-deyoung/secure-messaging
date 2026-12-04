@@ -76,10 +76,10 @@ def run_one(client, case, raw):
         p = subprocess.run(client, input=raw,
                            capture_output=True, timeout=14, check=False)
         return {'case': case, 'exit': p.returncode, 'elapsed': time.monotonic() - start,
-                'stdout': p.stdout, 'timeout': False}
+                'stdout': p.stdout, 'stderr': p.stderr, 'timeout': False}
     except subprocess.TimeoutExpired as e:
         return {'case': case, 'exit': None, 'elapsed': time.monotonic() - start,
-                'stdout': e.stdout or b'', 'timeout': True}
+                'stdout': e.stdout or b'', 'stderr': e.stderr or b'', 'timeout': True}
 
 
 def suite(client, candidate):
@@ -113,12 +113,17 @@ def suite(client, candidate):
             assert r['exit'] is not None and r['exit'] != 0 and not r['stdout'], (case, r)
         assert ('apply', b'bad\xffrequest') not in hits
         assert observed['stall']['elapsed'] < 13.5
+        if client[0] == 'dotnet':
+            for case in ('fixed-over', 'chunked-over', 'bad-utf8', 'bad-request',
+                         'stall', 'truncated', 'request-over'):
+                r = observed[case]
+                assert r['exit'] == 2 and r['stderr'] == b'fixture_refused\n', case
     else:
         assert ('apply', b'bad\xffrequest') in hits
         assert observed['fixed-over']['stdout'] == b'200\n' + b'x' * (LIMIT + 1)
         assert observed['chunked-over']['stdout'] == b'200\n' + b'a' * 8192 + b'b' * 8192 + b'c'
         assert observed['bad-utf8']['exit'] == 0 and b'\xef\xbf\xbd' in observed['bad-utf8']['stdout']
-    return [{k: (len(v) if k == 'stdout' else round(v, 3) if k == 'elapsed' else v)
+    return [{k: (len(v) if k in ('stdout', 'stderr') else round(v, 3) if k == 'elapsed' else v)
              for k, v in r.items()} for r in rows]
 
 
