@@ -1,0 +1,24 @@
+{
+  "version": "sm-doe-005-media-v1",
+  "seed": 261205,
+  "blocks": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "modes": [
+    "post",
+    "preallocated"
+  ],
+  "boundaries": [
+    "before_upload",
+    "after_remote_success"
+  ],
+  "bytes": [
+    4096,
+    262144
+  ],
+  "fixed": "Disposable network-disabled Synapse digest from fixture; age HybridRecipient; committed SQLite WAL/FULL fixture reservation; one fresh child per cell; same sender account/token; no real data.",
+  "acceptance": "All 32 cells have exact exit 73; baseline POST uncertain result held with no repeat, preallocated exact URI recovered, second upload cannot overwrite, independently read exact bytes and verify decryption/receipt. Unknown create reply before recording URI is out of scope (empty reservation orphan). No production or latency promotion."
+}

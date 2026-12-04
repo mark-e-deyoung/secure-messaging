@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.19'
+      - 'release/rdte-v0.2.0-alpha.20'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,24 +11,19 @@ env:
   GOFLAGS: -mod=readonly
   GIT_TERMINAL_PROMPT: '0'
 jobs:
-  matrix-combined:
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [combined, custody, crash]
+  sqlite-driver:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
       run:
         shell: bash
-        working-directory: v2/rdte/artifact-integration
+        working-directory: v2/rdte/sqlite-integration
     env:
       CGO_ENABLED: '1'
       GOPROXY: https://proxy.golang.org
       GOSUMDB: sum.golang.org
       GOPRIVATE: ''
       GONOSUMDB: ''
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/matrix-${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -41,25 +36,223 @@ jobs:
         run: |
           python ../../../.github/scripts/check-release.py
           test "$(go env GOVERSION)" = go1.27.4
-      - name: Verify exact retained combined dependency lock
+          gcc --version
+      - name: Verify pinned driver and dependency lock
         run: |
-          python ../verify_combined_modules.py
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' maunium.net/go/mautrix)" = v0.33.0
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
-          git diff --exit-code -- go.mod go.sum combined.mod combined.sum
-      - name: Actual combined native delivery or fresh-process crypto custody
-        run: python ../run_matrix_fixture.py '${{ matrix.scenario }}'
-      - name: Capture combined lock and synthetic output
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Actual SQLite driver transaction and recovery suite
+        run: go test -mod=readonly -race -v -count=3 ./...
+      - name: Core tests and SQLite statement probe
+        run: |
+          cd ../..
+          go test -race -v -count=2 ./...
+          python rdte/sql_contract_probe.py
+      - name: Capture candidate dependency lock
+        run: |
+          mkdir -p ../../out/sqlite-driver
+          cp go.mod go.sum ../../out/sqlite-driver/
+          go list -m all > ../../out/sqlite-driver/modules.txt
+          go version > ../../out/sqlite-driver/toolchain.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sqlite-driver-qualification-lock
+          path: v2/out/sqlite-driver/
+          retention-days: 7
+          if-no-files-found: error
+  artifact-delivery:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [local, matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/artifact-integration
+    env:
+      CGO_ENABLED: '1'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/artifact-${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify release snapshot and runtime
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+      - name: Verify retained artifact module lock and checksums
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          test "$(go list -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
+          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
+      - name: Repeated admission, sealed persistence, signature and recovery tests
+        if: matrix.scenario == 'local'
+        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery|TestNativeReturnGuardAndAtomicAck)$' ./...
+      - name: Actual isolated Matrix authenticated media and signed receipt
+        if: matrix.scenario == 'matrix'
+        run: python ../run_matrix_fixture.py
+      - name: Retain exact candidate module lock and synthetic output
         run: |
           mkdir -p "$SM_ARTIFACT_OUT"
-          cp combined.mod combined.sum "$SM_ARTIFACT_OUT/"
-          go list -modfile=combined.mod -m all > "$SM_ARTIFACT_OUT/modules.txt"
+          cp go.mod go.sum "$SM_ARTIFACT_OUT/"
+          go list -m all > "$SM_ARTIFACT_OUT/modules.txt"
           go version > "$SM_ARTIFACT_OUT/toolchain.txt"
           python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: matrix-${{ matrix.scenario }}-qualification
-          path: v2/out/matrix-${{ matrix.scenario }}/
+          name: artifact-${{ matrix.scenario }}-synthetic
+          path: v2/out/artifact-${{ matrix.scenario }}/
+          retention-days: 7
+          if-no-files-found: error
+  media-doe:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        block: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/artifact-integration
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_MEDIA_DOE_BLOCK: ${{ matrix.block }}
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/media-doe-${{ matrix.block }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify reviewed release and retained dependency lock
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+      - name: Actual randomized Matrix media reservation fault block
+        run: python ../run_matrix_fixture.py media-doe
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe005-block-${{ matrix.block }}
+          path: ${{ env.SM_ARTIFACT_OUT }}/media-trials.json
+          retention-days: 7
+          if-no-files-found: error
+  arrival-doe:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        block: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/sqlite-integration
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_OPENLOOP_BLOCK: ${{ matrix.block }}
+      SM_DOE_OUT: ${{ github.workspace }}/v2/out/arrival-doe-${{ matrix.block }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify reviewed release and retained dependency lock
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+      - name: Execute independently paced offered load
+        run: go test -mod=readonly -v -count=1 -timeout=180s -run '^TestDOE006OpenLoop$' .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe006-block-${{ matrix.block }}
+          path: ${{ env.SM_DOE_OUT }}/arrival-trials.json
+          retention-days: 7
+          if-no-files-found: error
+  media-analysis:
+    if: always()
+    needs: [media-doe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: doe005-block-*
+          path: doe-input
+      - name: Verify and analyze all preregistered media cells
+        run: |
+          python .github/scripts/check-release.py
+          python v2/rdte/doe/analyze_continuation.py --track media --input doe-input --output doe-analysis --source "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe005-analysis
+          path: doe-analysis/
+          retention-days: 7
+          if-no-files-found: error
+  arrival-analysis:
+    if: always()
+    needs: [arrival-doe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: doe006-block-*
+          path: doe-input
+      - name: Verify and analyze all offered outcomes
+        run: |
+          python .github/scripts/check-release.py
+          python v2/rdte/doe/analyze_continuation.py --track arrival --input doe-input --output doe-analysis --source "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe006-analysis
+          path: doe-analysis/
           retention-days: 7
           if-no-files-found: error

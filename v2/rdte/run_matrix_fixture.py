@@ -61,12 +61,13 @@ def diagnose():
 
 def main():
     # Fixed independent profiles; do not accept arbitrary test paths or commands.
-    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash")):
-        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash]")
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe]")
     scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
     module="matrix-e2ee-integration" if scenario=="e2ee" else "artifact-integration"
-    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery"}[scenario]
+    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation"}[scenario]
     expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
+    if scenario=="media-doe": expected={"media-trials.json"}
     env = os.environ.copy()
     host_output = pathlib.Path(env["SM_ARTIFACT_OUT"]).resolve()
     volume = NAME + "-data"
@@ -126,8 +127,10 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
             for key in ("SM_MATRIX_FIXTURE","SM_ARTIFACT_OUT","SM_MATRIX_SENDER_PASSWORD",
                         "SM_MATRIX_RECIPIENT_PASSWORD","SM_MATRIX_OUTSIDER_PASSWORD"):
                 flags.extend(["-e",key])
-            run(["docker","exec","--user","65534:65534",*flags,NAME,"/tmp/sm-fixture.test",
-                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env)
+            if scenario=="media-doe":
+                flags.extend(["-e","SM_MEDIA_DOE_BLOCK","-e","GITHUB_SHA"])
+            result=run(["docker","exec","--user","65534:65534",*flags,NAME,"/tmp/sm-fixture.test",
+                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env,required=scenario!="media-doe")
             host_output.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="sm-matrix-output-") as out:
                 run(["docker","cp",NAME+":"+OUTPUT+"/.",out],quiet=True)
@@ -136,6 +139,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                     raise RuntimeError("unexpected synthetic artifact outputs")
                 for path in paths:
                     (host_output/path.name).write_bytes(path.read_bytes())
+            if result.returncode: raise RuntimeError("media DOE test failed; raw trial evidence retained")
         finally:
             run(["docker","rm","-f",NAME],quiet=True,required=False)
             run(["docker","volume","rm",volume],quiet=True,required=False)

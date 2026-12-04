@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.19-rdte",
+  "release": "v0.2.0-alpha.20-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -176,6 +176,10 @@
       "git_blob": "b18b7b2ee9259967811c46693a32b3030c6a0046"
     },
     {
+      "path": "v2/rdte/artifact-integration/doe_media_linux_test.go",
+      "git_blob": "a2776aeb24921c8c792d61ff650934092d168b4c"
+    },
+    {
       "path": "v2/rdte/artifact-integration/doe_next_linux_test.go",
       "git_blob": "1f2f2b7db24f08d45b069395a24dc14858620dc8"
     },
@@ -240,6 +244,10 @@
       "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
+      "path": "v2/rdte/doe/analyze_continuation.py",
+      "git_blob": "751accd38e06ef67c4d8cfd8eb753a4708544a85"
+    },
+    {
       "path": "v2/rdte/doe/analyze_fault.py",
       "git_blob": "31050cd971e23186c126a9b049e8742364e36242"
     },
@@ -252,6 +260,10 @@
       "git_blob": "859fc88898acfd23e66e203c89e96444ec37e7de"
     },
     {
+      "path": "v2/rdte/doe/continuation_design.go",
+      "git_blob": "cf217267a5b12b07f28295dc65759f3dd9e51c6b"
+    },
+    {
       "path": "v2/rdte/doe/design.json",
       "git_blob": "e0239245b6f4c56890b117ba7187fa5f82bb272a"
     },
@@ -260,12 +272,20 @@
       "git_blob": "4328d3c0fff8168b5dc05871597d1a0fb43d6cac"
     },
     {
+      "path": "v2/rdte/doe/media_design.json",
+      "git_blob": "05b9b8ee8df267b2f05438ad7f247ddf38d0acfa"
+    },
+    {
       "path": "v2/rdte/doe/next_design.json",
       "git_blob": "2e882427c854281ca9d17f6203a14fb78c97745b"
     },
     {
       "path": "v2/rdte/doe/next_linux.go",
       "git_blob": "0df8a27235d8ad60141972261a9b3ade0965a87b"
+    },
+    {
+      "path": "v2/rdte/doe/openloop_design.json",
+      "git_blob": "584ccc2fe8f43c8e9d604fa47f90097a61fde295"
     },
     {
       "path": "v2/rdte/doe/run.go",
@@ -313,7 +333,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "06a32023371050ac3be1814ce5c7d09f0fd17614"
+      "git_blob": "084e6a8813813f89a2fe0732b42c8b2cf8d6e8eb"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -334,6 +354,10 @@
     {
       "path": "v2/rdte/sqlite-integration/doe_next_linux_test.go",
       "git_blob": "1961ff4e43a3bd6b3a36be250b45a5a3657ddaeb"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/doe_openloop_linux_test.go",
+      "git_blob": "7601ee66ec03ae6e1127c1d6761154dc411d5f86"
     },
     {
       "path": "v2/rdte/sqlite-integration/doe_test.go",
@@ -400,7 +424,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only; no private development history, credentials, operational data or endpoints. DOE-004 local SQLite fault boundaries, actual disposable Matrix publisher interruption with fixture custody, offline restore with externally supplied current registry snapshot. Not production release, arbitrary full-system power loss, real issuer/custody or exactly-once effect claim.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. DOE-005 preallocation fixture not canonical journal integration; DOE-006 open-loop writer screen not production adoption. Native E2EE and operational HLIB gates unchanged.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

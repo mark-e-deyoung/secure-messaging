@@ -1,0 +1,30 @@
+{
+  "version": "sm-doe-006-openloop-v1",
+  "seed": 261206,
+  "blocks": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "modes": [
+    "direct",
+    "queue"
+  ],
+  "rates": [
+    150,
+    450
+  ],
+  "bytes": [
+    4096,
+    262144
+  ],
+  "offers": 256,
+  "maxOutstanding": 16,
+  "queueCapacity": 8,
+  "deadlineMs": 100,
+  "fixed": "Go1.27.4 Linux GOMAXPROCS 2; signed registry on all writes; WAL FULL immediate; two independent handles; 2 connections each; fresh DB; fixed logical auth clock; arrival scheduled independently of completion; no retry on busy inside timed workload.",
+  "acceptance": "All 48 cells and 12288 offered requests classified accepted or explicit busy, no lost/partial/rejected writes; verify exact replay of all accepted outside timing. Report offered/admitted/rejected, timely completion fraction of all offers, goodput and p95 success latency inclusive of scheduling/queue wait. Paired 95% t intervals on block-level timely-fraction difference at each size/rate. Exploratory promotion screen: lower bound >0.05 at both high rate sizes and lower bound >-0.05 at low rate sizes; no change to DOE002 criterion or production promotion."
+}
