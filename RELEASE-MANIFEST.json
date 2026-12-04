@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.26-rdte",
+  "release": "v0.2.0-alpha.27-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -193,7 +193,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "f3cad465ff19b9b5648e6efe4c7c9431f499422d"
+      "git_blob": "1d10dc8d7dea55f6cbaa77dbe34493022b59b42b"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -222,6 +222,10 @@
     {
       "path": "v2/rdte/artifact-integration/go.sum",
       "git_blob": "fdd88a887677cbdfe36067f9b1bb0340cc087397"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/independent_roles_test.go",
+      "git_blob": "c5428d2740ecaa6bc40788f68e7817c1341bf4bc"
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
@@ -352,6 +356,10 @@
       "git_blob": "87820bbfdfbb1079e89fb4ab8989730d0f9c515c"
     },
     {
+      "path": "v2/rdte/native_fence.py",
+      "git_blob": "719373c07b193059e39f655b89133a7cb71f20f0"
+    },
+    {
       "path": "v2/rdte/nostr-integration/go.mod",
       "git_blob": "25ab504c08ff0fcd2d175e4c7b3e76650d3daad6"
     },
@@ -377,7 +385,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "0fe4baeb5af0385f1b824c95fa7d41aec2532151"
+      "git_blob": "fadb36f8120a046406d1f5a560bfc4168c4f3d2b"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -484,7 +492,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Targeted registrar password-file correction and overlap/cleanup regressions. No production cleanup or restore authority, active migration API, ESE delivery parity or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Pinned provider native lock and independent role process fixtures; no production maintenance API, HLIB authority, full autonomous recovery, active migration API, ESE delivery parity or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
