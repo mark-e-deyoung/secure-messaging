@@ -61,14 +61,15 @@ def diagnose():
 
 def main():
     # Fixed independent profiles; do not accept arbitrary test paths or commands.
-    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated","native-preallocated","allocation-fault")):
-        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated|native-preallocated|allocation-fault]")
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated","native-preallocated","allocation-fault","reservation-limits")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated|native-preallocated|allocation-fault|reservation-limits]")
     scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
     module="matrix-e2ee-integration" if scenario=="e2ee" else "artifact-integration"
-    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery","native-preallocated":"TestCombinedNativePreallocatedCrashRecovery","allocation-fault":"TestCanonicalAllocationFaults"}[scenario]
+    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery","native-preallocated":"TestCombinedNativePreallocatedCrashRecovery","allocation-fault":"TestCanonicalAllocationFaults","reservation-limits":"TestProviderReservationLimits"}[scenario]
     expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated","native-preallocated") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
     if scenario=="media-doe": expected={"media-trials.json"}
     if scenario=="allocation-fault": expected={"allocation-fault-trials.json"}
+    if scenario=="reservation-limits": expected={"reservation-limits.json"}
     env = os.environ.copy()
     host_output = pathlib.Path(env["SM_ARTIFACT_OUT"]).resolve()
     volume = NAME + "-data"
@@ -86,6 +87,15 @@ d['rc_joins']={k:{'per_second':100,'burst_count':100} for k in ('local','remote'
 d['rc_invites']={k:{'per_second':100,'burst_count':100} for k in ('per_room','per_user','per_issuer')}
 with open(p,'w') as f: yaml.safe_dump(d,f)
 """
+    if scenario=="reservation-limits":
+        # Strictly bounded experiment factors. No arbitrary configuration.
+        quota=env.get("SM_RESERVATION_QUOTA")
+        ttl=env.get("SM_RESERVATION_TTL")
+        block=env.get("SM_RESERVATION_BLOCK")
+        if quota not in ("2","4") or ttl not in ("15","25") or block not in ("1","2"):
+            raise RuntimeError("invalid reservation experiment factors")
+        config_patch=config_patch.replace("with open(p,'w') as f: yaml.safe_dump(d,f)",
+            "d['max_pending_media_uploads']="+quota+"\nd['unused_expiration_time']='"+ttl+"s'\nwith open(p,'w') as f: yaml.safe_dump(d,f)")
     with tempfile.TemporaryDirectory(prefix="sm-matrix-test-") as temp:
         binary = pathlib.Path(temp) / "fixture.test"
         # Compile from the admitted module lock on the host. The Debian-based
@@ -132,8 +142,10 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                 flags.extend(["-e","SM_MEDIA_DOE_BLOCK","-e","GITHUB_SHA"])
             if scenario=="allocation-fault":
                 flags.extend(["-e","SM_ALLOCATION_BLOCK","-e","GITHUB_SHA"])
+            if scenario=="reservation-limits":
+                flags.extend(["-e","SM_RESERVATION_QUOTA","-e","SM_RESERVATION_TTL","-e","SM_RESERVATION_BLOCK","-e","GITHUB_SHA"])
             result=run(["docker","exec","--user","65534:65534",*flags,NAME,"/tmp/sm-fixture.test",
-                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env,required=scenario not in ("media-doe","allocation-fault"))
+                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env,required=scenario not in ("media-doe","allocation-fault","reservation-limits"))
             host_output.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="sm-matrix-output-") as out:
                 run(["docker","cp",NAME+":"+OUTPUT+"/.",out],quiet=True)
@@ -142,6 +154,33 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                     raise RuntimeError("unexpected synthetic artifact outputs")
                 for path in paths:
                     (host_output/path.name).write_bytes(path.read_bytes())
+            if scenario=="reservation-limits":
+                # Separate read-only provider oracle, aggregate counts only.
+                # This is not a cleanup command or a part of client recovery.
+                observer = """
+import json, sqlite3, time, sys, yaml
+with open('/data/homeserver.yaml') as f: cfg=yaml.safe_load(f)
+db=cfg['database']['args']['database']
+from pathlib import Path
+if not Path(db).is_absolute(): db=str(Path('/data')/db)
+conn=sqlite3.connect(Path(db).resolve().as_uri()+'?mode=ro', uri=True, timeout=5)
+conn.execute('PRAGMA query_only=ON')
+cutoff=int(time.time()*1000)-int(sys.argv[1])*1000
+expired=conn.execute('SELECT COUNT(*) FROM local_media_repository WHERE media_length IS NULL AND created_ts < ?', (cutoff,)).fetchone()[0]
+empty=conn.execute('SELECT COUNT(*) FROM local_media_repository WHERE media_length IS NULL').fetchone()[0]
+uploaded=conn.execute('SELECT COUNT(*) FROM local_media_repository WHERE media_length IS NOT NULL').fetchone()[0]
+print(json.dumps({'expired_empty_rows':expired,'all_empty_rows':empty,'uploaded_rows':uploaded,'read_only':True,'physical_cleanup_qualified':False}))
+conn.close()
+"""
+                observed=run(["docker","exec",NAME,"python","-c",observer,ttl],capture_output=True,text=True,required=False)
+                import json
+                result_data={"read_only":True,"physical_cleanup_qualified":False,"observer_exit":observed.returncode}
+                if observed.returncode==0:
+                    result_data.update(json.loads(observed.stdout))
+                (host_output/"reservation-server-observation.json").write_text(json.dumps(result_data,indent=2))
+                # Observation is required to distinguish logical and physical
+                # cleanup; physical deletion itself is not a pass criterion.
+                if observed.returncode: raise RuntimeError("read-only provider count unavailable")
             if result.returncode: raise RuntimeError("media fault qualification failed; raw trial evidence retained")
         finally:
             run(["docker","rm","-f",NAME],quiet=True,required=False)

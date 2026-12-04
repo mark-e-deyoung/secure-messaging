@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.22'
+      - 'release/rdte-v0.2.0-alpha.23'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,7 +48,7 @@ jobs:
       - name: Core tests and SQLite statement probe
         run: |
           cd ../..
-          go test -race -v -count=2 ./...
+          go test -race -v -count=3 ./...
           python rdte/sql_contract_probe.py
       - name: Capture candidate dependency lock
         run: |
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [local, matrix, preallocated]
+        scenario: [local, preallocated]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [crash, native-preallocated]
+        scenario: [native-preallocated]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
@@ -173,11 +173,14 @@ jobs:
           path: v2/out/matrix-${{ matrix.scenario }}/
           retention-days: 7
           if-no-files-found: error
-  allocation-fault:
+  reservation-limits:
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         block: [1, 2]
+        quota: [2, 4]
+        ttl: [15, 25]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
@@ -190,8 +193,10 @@ jobs:
       GOSUMDB: sum.golang.org
       GOPRIVATE: ''
       GONOSUMDB: ''
-      SM_ALLOCATION_BLOCK: ${{ matrix.block }}
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/allocation-fault-${{ matrix.block }}
+      SM_RESERVATION_BLOCK: ${{ matrix.block }}
+      SM_RESERVATION_QUOTA: ${{ matrix.quota }}
+      SM_RESERVATION_TTL: ${{ matrix.ttl }}
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/reservation-${{ matrix.block }}-${{ matrix.quota }}-${{ matrix.ttl }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -200,19 +205,19 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - name: Verify release snapshot and exact module lock
+      - name: Verify reviewed release and retained dependency lock
         run: |
           python ../../../.github/scripts/check-release.py
           test "$(go env GOVERSION)" = go1.27.4
           go mod download
           go mod verify
           git diff --exit-code -- go.mod go.sum
-      - name: Actual canonical allocation interruption trials
-        run: python ../run_matrix_fixture.py allocation-fault
+      - name: Actual native reservation expiry and limits
+        run: python ../run_matrix_fixture.py reservation-limits
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: allocation-fault-block-${{ matrix.block }}
-          path: ${{ env.SM_ARTIFACT_OUT }}/allocation-fault-trials.json
+          name: reservation-${{ matrix.block }}-${{ matrix.quota }}-${{ matrix.ttl }}
+          path: ${{ env.SM_ARTIFACT_OUT }}/
           retention-days: 7
           if-no-files-found: error

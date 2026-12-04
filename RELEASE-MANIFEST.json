@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.22-rdte",
+  "release": "v0.2.0-alpha.23-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -26,6 +26,14 @@
     {
       "path": "v2/clients/powershell/FixtureClient.ps1",
       "git_blob": "2858f25768748d5f5fba02cc05facf6e177289dc"
+    },
+    {
+      "path": "v2/cmd/demo/envelope.go",
+      "git_blob": "fe213e8232ccbabf88e6d03f23965040b6b0b317"
+    },
+    {
+      "path": "v2/cmd/demo/envelope_test.go",
+      "git_blob": "04715c9777ffffdc8ee0730bbb521c94d67d83bd"
     },
     {
       "path": "v2/cmd/demo/main.go",
@@ -94,6 +102,10 @@
     {
       "path": "v2/core/lease.go",
       "git_blob": "04409cec79d4bc35357fb605e3d8f09437a0653d"
+    },
+    {
+      "path": "v2/core/lifecycle_matrix_test.go",
+      "git_blob": "6731386739fbf3ee825ec384859bb4780e80e005"
     },
     {
       "path": "v2/core/media_reservation.go",
@@ -244,6 +256,10 @@
       "git_blob": "ecd4af336870d90bb4bb6626d7f7eb1d0c22b02e"
     },
     {
+      "path": "v2/rdte/artifact-integration/reservation_limits_linux_test.go",
+      "git_blob": "06c09e08e1e71a403229ecb45bd406b96b863596"
+    },
+    {
       "path": "v2/rdte/artifact-integration/return_wire.go",
       "git_blob": "868cd167b4cc4950d40ef19ec742cd2db58e02c8"
     },
@@ -353,7 +369,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "4da8c585d9ae1c2054b46eff9a3b52e834886230"
+      "git_blob": "07ce9ca281070c9edadb283cfe514f8b1cdc8375"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -448,7 +464,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Native preallocation composition and canonical allocation-fault candidate, metadata-only offline migration; no active-state migration, independent full actor restart, orphan cleanup, production issuer or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Provider native reservation limits and strict synthetic consumer envelope/lifecycle candidate; no production authentication, physical cleanup guarantee, active-state migration, HLIB authority or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
