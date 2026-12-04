@@ -31,9 +31,10 @@ func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
  if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
  return result.EventID
 }
-func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false)}
-func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true)}
-func combinedNativeArtifactDelivery(t *testing.T,crash bool){
+func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false)}
+func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false)}
+func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true)}
+func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated bool){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
@@ -70,15 +71,54 @@ func combinedNativeArtifactDelivery(t *testing.T,crash bool){
  svc:=Service{Store:store,Trust:f.trust,Registry:&RegistryGate{Verifier:verifier,Snapshot:one,Clock:clock}}
  msg:=f.grant.Body.Message
  r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
- scope,err:=hashValue([]string{matrixOrigin,au.ID,au.Device,room.String(),bu.ID,bu.Device,string(ap.SigningKey),string(ap.IdentityKey),string(bp.SigningKey),string(bp.IdentityKey),core.WireNativeMatrix,digest([]byte(au.Token))});must(t,err)
+ scopeParts:=[]string{matrixOrigin,au.ID,au.Device,room.String(),bu.ID,bu.Device,string(ap.SigningKey),string(ap.IdentityKey),string(bp.SigningKey),string(bp.IdentityKey),core.WireNativeMatrix,digest([]byte(au.Token))}
+ if preallocated{scopeParts=append(scopeParts,core.MediaMatrixPreallocated)}
+ scope,err:=hashValue(scopeParts);must(t,err)
  w:=newScopedWorker(t,f,"native-worker",scope)
  r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
  effect:=w.command(t,"effect","effect",2,2,0)
- intent,err:=svc.PrepareEncryptedProviderEffect(w.Permit,effect,f.now);must(t,err)
+ var intent,reserved core.ProviderEffect
+ var stored []byte
+ var uri string
+ if preallocated{intent,err=svc.PrepareEncryptedPreallocatedProviderEffect(w.Permit,effect,f.now)}else{intent,err=svc.PrepareEncryptedProviderEffect(w.Permit,effect,f.now)};must(t,err)
  if _,err=svc.PrepareProviderEffect(w.Permit,effect,f.now);err==nil{t.Fatal("native effect downgraded")}
- reserved,stored,err:=svc.ReserveProviderUpload(w.Permit,effect,f.now);must(t,err)
- mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"upload trust")
- uri:=uploadCiphertext(t,au,stored)
+ if preallocated{
+  if _,err=svc.PrepareEncryptedProviderEffect(w.Permit,effect,f.now);err==nil{t.Fatal("native allocation mode changed")}
+  if _,err=svc.PreparePreallocatedProviderEffect(w.Permit,effect,f.now);err==nil{t.Fatal("native wire mode changed")}
+  if _,p,err:=svc.ReserveProviderUpload(w.Permit,effect,f.now);err==nil||p!=nil{t.Fatal("legacy upload bypass")}
+  if p,err:=svc.EffectPacket(w.Permit,effect,f.now);err==nil||p!=nil{t.Fatal("generic packet bypass")}
+  unknown,err:=svc.ReserveProviderAllocation(w.Permit,effect,f.now);must(t,err)
+  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"allocation trust")
+  var allocation struct{URI string `json:"content_uri"`;Expires int64 `json:"unused_expires_at"`}
+  matrixJSON(t,"POST","/_matrix/media/v1/create",au.Token,map[string]any{},&allocation)
+  uri=allocation.URI
+  // Verify the exact fixture origin before addressing media.
+  parsed,err:=url.Parse(uri);must(t,err)
+  if parsed.Scheme!="mxc"||parsed.Host!=matrixServer||parsed.User!=nil||parsed.RawQuery!=""||parsed.Fragment!=""{t.Fatal("native allocation outside scope")}
+  mediaID:=parsed.Path
+  if len(mediaID)<2||mediaID[0]!='/'{t.Fatal("invalid native media id")}
+  pathSuffix:=url.PathEscape(matrixServer)+"/"+url.PathEscape(mediaID[1:])
+  attestation:=observerProof(t,f,unknown,uri,"","allocation_verified",f.now)
+  attestation.Body.AllocationExpiresMS=allocation.Expires
+  attestation.Signature,err=sign(f.observer,"provider-observation",attestation.Body);must(t,err)
+  reserved,err=svc.RecordProviderAllocation(w.Permit,effect,attestation,f.now);must(t,err)
+  exact,p,err:=svc.RecoverPreallocatedProviderUpload(w.Permit,effect,f.now);must(t,err)
+  if exact!=reserved{t.Fatal("reservation changed")};stored=p
+  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"upload trust")
+  status,_,err:=matrixCall("PUT","/_matrix/media/v3/upload/"+pathSuffix,au.Token,"application/octet-stream",stored);must(t,err)
+  if status!=200{t.Fatalf("native media first upload %d",status)}
+  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+  again,p,err:=svc.RecoverPreallocatedProviderUpload(w.Permit,effect,f.now);must(t,err)
+  if again!=reserved||!bytes.Equal(p,stored){t.Fatal("native media recovery changed")}
+  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"media replay trust")
+  status,reply,err:=matrixCall("PUT","/_matrix/media/v3/upload/"+pathSuffix,au.Token,"application/octet-stream",p);must(t,err)
+  var apiError struct{Code string `json:"errcode"`};must(t,json.Unmarshal(reply,&apiError))
+  if status!=409||apiError.Code!="M_CANNOT_OVERWRITE_MEDIA"{t.Fatalf("native media replay %d",status)}
+ }else{
+  reserved,stored,err=svc.ReserveProviderUpload(w.Permit,effect,f.now);must(t,err)
+  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"upload trust")
+  uri=uploadCiphertext(t,au,stored)
+ }
  observed:=downloadCiphertext(t,bu,uri)
  if !bytes.Equal(observed,stored){t.Fatal("media observation mismatch")}
  ready,err:=svc.RecordProviderMedia(w.Permit,effect,observerProof(t,f,reserved,uri,"","media_verified",f.now),f.now);must(t,err)
@@ -204,7 +244,7 @@ func combinedNativeArtifactDelivery(t *testing.T,crash bool){
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"whole_database_encrypted":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"whole_database_encrypted":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))

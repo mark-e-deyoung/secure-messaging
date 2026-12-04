@@ -20,6 +20,7 @@ func TestSignedCanonicalMediaAllocation(t *testing.T){
  c:=w.command(t,"effect-media","effect",2,2,0)
  _,err=s.PreparePreallocatedProviderEffect(w.Permit,c,f.now);must(t,err)
  e,err:=s.ReserveProviderAllocation(w.Permit,c,f.now);must(t,err)
+ if raw,err:=s.EffectPacket(w.Permit,c,f.now);err==nil||raw!=nil{t.Fatal("generic packet bypass")}
  if _,err=s.ReserveProviderAllocation(w.Permit,c,f.now);!errors.Is(err,core.ErrAmbiguous){t.Fatalf("repeat unknown %v",err)}
  media:="mxc://fixture.invalid/media_1"
  o:=observerProof(t,f,e,media,"","allocation_verified",f.now)

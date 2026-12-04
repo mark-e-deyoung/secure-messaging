@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.21-rdte",
+  "release": "v0.2.0-alpha.22-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -65,7 +65,7 @@
     },
     {
       "path": "v2/core/effect.go",
-      "git_blob": "7508e1d267404e3c5930cd783bc69b188d2f4250"
+      "git_blob": "c9902600d23ef4b97f854009d79199348f1c0cf1"
     },
     {
       "path": "v2/core/ese_bound_windows.go",
@@ -93,11 +93,11 @@
     },
     {
       "path": "v2/core/lease.go",
-      "git_blob": "3a682b5dd539235cba935225ae16393b6cfac1c5"
+      "git_blob": "04409cec79d4bc35357fb605e3d8f09437a0653d"
     },
     {
       "path": "v2/core/media_reservation.go",
-      "git_blob": "3f2a02fc13f543baaf4066c94e187d98e2c92433"
+      "git_blob": "6d04f81126ee0514365bd4e1051aea322033022c"
     },
     {
       "path": "v2/core/migrate_media_sqlite.go",
@@ -160,6 +160,10 @@
       "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
     },
     {
+      "path": "v2/rdte/artifact-integration/allocation_fault_linux_test.go",
+      "git_blob": "cf332a763f12ddd1aa2b12d2fd5c8a812b96abf2"
+    },
+    {
       "path": "v2/rdte/artifact-integration/artifact.go",
       "git_blob": "c25558f9a48a49ba96fb6093d6fdd8f34d43db59"
     },
@@ -177,7 +181,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "f93d749348f6557f404564c6cd123b3a9575c2f3"
+      "git_blob": "f3cad465ff19b9b5648e6efe4c7c9431f499422d"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -213,11 +217,11 @@
     },
     {
       "path": "v2/rdte/artifact-integration/media_reservation.go",
-      "git_blob": "12c496668b1f87648bb2e1b5d05d40e958b6e308"
+      "git_blob": "c31a50dceaf9d5a9b4a5739a110996a9acd02cf3"
     },
     {
       "path": "v2/rdte/artifact-integration/media_reservation_test.go",
-      "git_blob": "d7110aa523dc3a8da11fa431c1c4ea597fe9ab2f"
+      "git_blob": "4848a4006387f2ca4ec014f2f1a256a0f1f61e36"
     },
     {
       "path": "v2/rdte/artifact-integration/provider.go",
@@ -349,7 +353,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "7a30bd1a38d8ff86010f417cfebb644b0bc6a784"
+      "git_blob": "4da8c585d9ae1c2054b46eff9a3b52e834886230"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -397,7 +401,7 @@
     },
     {
       "path": "v2/rdte/sqlite-integration/media_reservation_test.go",
-      "git_blob": "f666cc79df4b512ffc3b05f767c0557e9bf6ea17"
+      "git_blob": "98523cc97ff0d756cf694fa52103c8ced82052c7"
     },
     {
       "path": "v2/rdte/sqlite-integration/migration_test.go",
@@ -444,7 +448,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Canonical schema-4 media reservation candidate, metadata-only offline migration; no active-state migration, native combined E2EE preallocation, production issuer or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Native preallocation composition and canonical allocation-fault candidate, metadata-only offline migration; no active-state migration, independent full actor restart, orphan cleanup, production issuer or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

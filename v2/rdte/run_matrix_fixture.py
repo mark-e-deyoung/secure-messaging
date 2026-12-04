@@ -61,13 +61,14 @@ def diagnose():
 
 def main():
     # Fixed independent profiles; do not accept arbitrary test paths or commands.
-    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated")):
-        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated]")
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated","native-preallocated","allocation-fault")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated|native-preallocated|allocation-fault]")
     scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
     module="matrix-e2ee-integration" if scenario=="e2ee" else "artifact-integration"
-    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery"}[scenario]
-    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
+    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery","native-preallocated":"TestCombinedNativePreallocatedCrashRecovery","allocation-fault":"TestCanonicalAllocationFaults"}[scenario]
+    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated","native-preallocated") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
     if scenario=="media-doe": expected={"media-trials.json"}
+    if scenario=="allocation-fault": expected={"allocation-fault-trials.json"}
     env = os.environ.copy()
     host_output = pathlib.Path(env["SM_ARTIFACT_OUT"]).resolve()
     volume = NAME + "-data"
@@ -90,7 +91,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
         # Compile from the admitted module lock on the host. The Debian-based
         # fixture image must support the binary's CGO/race runtime; if not, fail
         # the gate, rather than silently dropping the race detector.
-        tags=["-tags=goolm"] if scenario=="e2ee" else (["-tags=goolm,combined","-modfile=combined.mod"] if scenario in ("combined","custody","crash") else [])
+        tags=["-tags=goolm"] if scenario=="e2ee" else (["-tags=goolm,combined","-modfile=combined.mod"] if scenario in ("combined","custody","crash","native-preallocated") else [])
         run(["go","test","-mod=readonly","-race",*tags,"-c","-o",str(binary),"."],
             cwd=ROOT/module,env=env)
         try:
@@ -129,8 +130,10 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                 flags.extend(["-e",key])
             if scenario=="media-doe":
                 flags.extend(["-e","SM_MEDIA_DOE_BLOCK","-e","GITHUB_SHA"])
+            if scenario=="allocation-fault":
+                flags.extend(["-e","SM_ALLOCATION_BLOCK","-e","GITHUB_SHA"])
             result=run(["docker","exec","--user","65534:65534",*flags,NAME,"/tmp/sm-fixture.test",
-                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env,required=scenario!="media-doe")
+                 "-test.v","-test.count=1","-test.timeout=150s","-test.run=^"+test_name+"$"],env=env,required=scenario not in ("media-doe","allocation-fault"))
             host_output.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="sm-matrix-output-") as out:
                 run(["docker","cp",NAME+":"+OUTPUT+"/.",out],quiet=True)
@@ -139,7 +142,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                     raise RuntimeError("unexpected synthetic artifact outputs")
                 for path in paths:
                     (host_output/path.name).write_bytes(path.read_bytes())
-            if result.returncode: raise RuntimeError("media DOE test failed; raw trial evidence retained")
+            if result.returncode: raise RuntimeError("media fault qualification failed; raw trial evidence retained")
         finally:
             run(["docker","rm","-f",NAME],quiet=True,required=False)
             run(["docker","volume","rm",volume],quiet=True,required=False)

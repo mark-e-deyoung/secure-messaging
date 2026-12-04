@@ -25,9 +25,18 @@ func matrixLocatorOK(s string)bool{
 }
 
 func(s *SQLite)PrepareFixturePreallocatedEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){
+ return s.prepareFixturePreallocated(id,owner,fence,now,scope,"")
+}
+
+// Both modes are selected atomically, not upgraded from an existing effect.
+// Native room publication must use immutable encrypted-wire staging and ACK.
+func(s *SQLite)PrepareFixtureEncryptedPreallocatedEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){
+ return s.prepareFixturePreallocated(id,owner,fence,now,scope,WireNativeMatrix)
+}
+func(s *SQLite)prepareFixturePreallocated(id,owner string,fence uint64,now time.Time,scope,wireMode string)(ProviderEffect,error){
  return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,exists bool)(ProviderEffect,error){
-  if exists&&(e.MediaMode!=MediaMatrixPreallocated||e.WireMode!=""){return ProviderEffect{},ErrConflict}
-  e.MediaMode=MediaMatrixPreallocated
+  if exists&&(e.MediaMode!=MediaMatrixPreallocated||e.WireMode!=wireMode){return ProviderEffect{},ErrConflict}
+  e.MediaMode=MediaMatrixPreallocated;e.WireMode=wireMode
   return e,nil
  })
 }

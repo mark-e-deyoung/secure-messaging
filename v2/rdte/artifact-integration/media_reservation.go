@@ -13,6 +13,11 @@ func(s Service)PreparePreallocatedProviderEffect(p SignedWorkerGrant,c SignedWor
  owner,err:=s.providerOwner(p,c,now);if err!=nil{return core.ProviderEffect{},err}
  return s.Store.PrepareFixturePreallocatedEffect(c.Body.Message,owner,c.Body.Fence,now,p.Body.ProviderScope)
 }
+// Explicit native composition; a previously selected mode cannot be changed.
+func(s Service)PrepareEncryptedPreallocatedProviderEffect(p SignedWorkerGrant,c SignedWorkerCommand,now time.Time)(core.ProviderEffect,error){
+ owner,err:=s.providerOwner(p,c,now);if err!=nil{return core.ProviderEffect{},err}
+ return s.Store.PrepareFixtureEncryptedPreallocatedEffect(c.Body.Message,owner,c.Body.Fence,now,p.Body.ProviderScope)
+}
 func(s Service)ReserveProviderAllocation(p SignedWorkerGrant,c SignedWorkerCommand,now time.Time)(core.ProviderEffect,error){
  owner,err:=s.providerOwner(p,c,now);if err!=nil{return core.ProviderEffect{},err}
  return s.Store.ReserveFixtureAllocation(c.Body.Message,owner,c.Body.Fence,now,p.Body.ProviderScope)

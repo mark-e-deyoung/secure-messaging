@@ -69,7 +69,6 @@ func validEffect(e ProviderEffect)bool{
  if e.MediaMode==""{
   if e.AllocationExpiresMS!=0||e.Stage==EffectAllocationUnknown||e.Stage==EffectMediaReserved{return false}
  }else if e.MediaMode==MediaMatrixPreallocated{
-  if e.WireMode!=""{return false}
   switch e.Stage{
   case EffectIntent,EffectAllocationUnknown:if e.AllocationExpiresMS!=0||e.Media!=""{return false}
   case EffectMediaReserved,EffectMediaReady,EffectPublishPending,EffectAccepted:if e.AllocationExpiresMS<=0||!matrixLocatorOK(e.Media){return false}
@@ -133,6 +132,10 @@ func(s *SQLite)effectMutationTx(id,owner string,fence uint64,now time.Time,scope
  if !exists||next!=current{if err=writeEffect(ctx,tx,next);err!=nil{return ProviderEffect{},err}}
  finalNow,err:=s.checkTrust(ctx,tx);if err!=nil{return ProviderEffect{},err}
  if !finalNow.IsZero()&&finalNow.Unix()>=lease.Expires{return ProviderEffect{},ErrLease}
+ // The final guarded clock may advance between the callback and commit.
+ // A verified media observation may still resolve an expired reservation,
+ // but no new allocation/packet release is permitted past its deadline.
+ if next.Stage==EffectMediaReserved&&!finalNow.IsZero()&&finalNow.UnixMilli()>=next.AllocationExpiresMS{return ProviderEffect{},ErrAmbiguous}
  if err=tx.Commit();err!=nil{return ProviderEffect{},err};return next,nil
 }
 func(s *SQLite)PrepareFixtureEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){

@@ -2,12 +2,15 @@ package sqliteintegration
 
 import (
  "bytes"
+ "crypto/ed25519"
+ "crypto/rand"
  "errors"
  "path/filepath"
  "testing"
  "time"
 
  "github.com/mark-e-deyoung/secure-messaging/v2/core"
+ "github.com/mark-e-deyoung/secure-messaging/v2/policy"
 )
 
 func TestCanonicalPreallocatedMediaJournal(t *testing.T){
@@ -29,6 +32,7 @@ func TestCanonicalPreallocatedMediaJournal(t *testing.T){
  if _,err=s.RecordFixtureAllocation(id,owner,2,now,scope,media,expiry);!errors.Is(err,core.ErrEffect){t.Fatalf("no reserve %v",err)}
  if _,err=s.PrepareFixtureEffect(id,owner,2,now,scope);!errors.Is(err,core.ErrConflict){t.Fatalf("legacy prepare %v",err)}
  if _,err=s.ReserveFixtureUpload(id,owner,2,now,scope);!errors.Is(err,core.ErrEffect){t.Fatalf("legacy upload %v",err)}
+ if raw,err:=s.ReadLeasedFixtureData(id,owner,2,now);!errors.Is(err,core.ErrEffect)||raw!=nil{t.Fatalf("generic leased bypass %v",err)}
  unknown,err:=s.ReserveFixtureAllocation(id,owner,2,now,scope);if err!=nil||unknown.Stage!=core.EffectAllocationUnknown{t.Fatalf("reserve %+v %v",unknown,err)}
  if err=db.Close();err!=nil{t.Fatal(err)}
  db,s=open(t,path)
@@ -67,4 +71,42 @@ func TestV4MigrationRejectsSealedV3(t *testing.T){
  if err=db.QueryRow("SELECT version FROM sm_schema WHERE id=1").Scan(&version);err!=nil||version!=3{t.Fatalf("partial version %d %v",version,err)}
  if err=db.QueryRow("SELECT COUNT(*) FROM sm_bound_data").Scan(&count);err!=nil||count!=1{t.Fatal("sealed bytes changed")}
  if _,err=core.NewSQLite(db);err==nil{t.Fatal("automatic migration")}
+}
+
+func TestPreallocatedFinalClockGuard(t *testing.T){
+ _,s:=open(t,filepath.Join(t.TempDir(),"clock.sqlite"))
+ pub,priv,err:=ed25519.GenerateKey(rand.Reader);if err!=nil{t.Fatal(err)}
+ now:=time.Unix(1000,0)
+ calls:=0;cross:=false
+ clock:=func()time.Time{if cross{calls++;if calls>=3{return now.Add(500*time.Millisecond)}};return now}
+ verifier:=policy.RegistryVerifier{Registry:"fixture-media-clock",Issuer:pub,Checkpoints:s}
+ snapshot:=policy.RegistrySnapshot{Registry:verifier.Registry,Audience:policy.RegistryAudience,Epoch:1,NotBefore:990,Expires:1100}
+ raw,err:=policy.RegistrySigningBytes(snapshot);if err!=nil{t.Fatal(err)}
+ guard,err:=verifier.Authorize(policy.SignedRegistrySnapshot{Body:snapshot,Signature:ed25519.Sign(priv,raw)},[]string{"grant:fixture"},clock);if err!=nil{t.Fatal(err)}
+ if err=s.RequireFixtureTrust(guard.Scope);err!=nil{t.Fatal(err)}
+ s,err=s.WithFixtureTrust(guard);if err!=nil{t.Fatal(err)}
+ id,owner,scope:="clock-media","worker-a",scopeDigest("clock fixture")
+ c:=core.Command{ID:id,OpID:"submit",Action:"submit"}
+ b,err:=s.BindFixtureData(c,core.BoundSealed,[]byte("opaque synthetic"));if err!=nil{t.Fatal(err)}
+ if _,err=(core.Engine{Store:b}).Apply(core.Principal{ID:"demo-sender",Role:"sender"},c);err!=nil{t.Fatal(err)}
+ start:=core.Command{ID:id,OpID:"start",Action:"start",Expected:1}
+ l,err:=s.BindFixtureLease(start,core.LeaseRequest{Owner:owner,Until:1030},now);if err!=nil{t.Fatal(err)}
+ if _,err=(core.Engine{Store:l}).Apply(core.Principal{ID:"demo-worker",Role:"worker"},start);err!=nil{t.Fatal(err)}
+ if _,err=s.PrepareFixtureEncryptedPreallocatedEffect(id,owner,2,now,scope);err!=nil{t.Fatal(err)}
+ if _,err=s.PrepareFixtureEncryptedEffect(id,owner,2,now,scope);!errors.Is(err,core.ErrConflict){t.Fatalf("native mode switch %v",err)}
+ if _,err=s.ReserveFixtureAllocation(id,owner,2,now,scope);err!=nil{t.Fatal(err)}
+ media:="mxc://fixture.invalid/media_clock"
+ expiry:=now.Add(500*time.Millisecond).UnixMilli()
+ cross=true
+ if _,err=s.RecordFixtureAllocation(id,owner,2,now,scope,media,expiry);!errors.Is(err,core.ErrAmbiguous){t.Fatalf("allocation final expiry %v",err)}
+ e,ok,err:=s.ReadFixtureEffect(id);if err!=nil||!ok||e.Stage!=core.EffectAllocationUnknown||e.Media!=""{t.Fatalf("partial allocation %+v %v",e,err)}
+ cross=false;calls=0
+ if _,err=s.RecordFixtureAllocation(id,owner,2,now,scope,media,expiry);err!=nil{t.Fatal(err)}
+ cross=true
+ if _,raw,err:=s.RecoverFixturePreallocatedUpload(id,owner,2,now,scope);!errors.Is(err,core.ErrAmbiguous)||raw!=nil{t.Fatalf("recovery final expiry %v",err)}
+ if raw,err:=s.ReadLeasedFixtureData(id,owner,2,now);!errors.Is(err,core.ErrEffect)||raw!=nil{t.Fatalf("raw read bypass %v",err)}
+ cross=false
+ if _,err=s.RecordFixtureMedia(id,owner,2,now,scope,media);err!=nil{t.Fatal(err)}
+ if _,err=s.PrepareFixturePublish(id,owner,2,now,scope);!errors.Is(err,core.ErrEffect){t.Fatalf("plain publish bypass %v",err)}
+ if _,err=s.StageFixtureEncryptedPublish(id,owner,2,now,scope,[]byte("opaque encrypted fixture wire"));err!=nil{t.Fatal(err)}
 }

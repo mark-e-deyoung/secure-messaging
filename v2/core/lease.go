@@ -116,9 +116,14 @@ func(s *SQLite)ReadLeasedFixtureData(id,owner string,fence uint64,now time.Time)
  if !ok||r.State!=Sending||r.Version!=fence{return nil,ErrLease}
  l,ok,err:=readLease(ctx,tx,id);if err!=nil{return nil,err}
  if !ok||l.Owner!=owner||l.Fence!=fence||now.Unix()>=l.Expires{return nil,ErrLease}
+ // Once preallocation is selected, generic leased-byte reads cannot bypass
+ // the committed locator/expiry gate. Use the specialized recovery method.
+ e,exists,err:=readEffect(ctx,tx,id);if err!=nil{return nil,err}
+ if exists&&e.MediaMode==MediaMatrixPreallocated{return nil,ErrEffect}
  raw,ok,err:=readBound(ctx,tx,id,BoundSealed)
  if err!=nil{return nil,err};if !ok{return nil,ErrLease}
- if _,err=s.checkTrust(ctx,tx);err!=nil{return nil,err}
+ finalNow,err:=s.checkTrust(ctx,tx);if err!=nil{return nil,err}
+ if !finalNow.IsZero()&&finalNow.Unix()>=l.Expires{return nil,ErrLease}
  if err=tx.Commit();err!=nil{return nil,err}
  return raw,nil
 }
