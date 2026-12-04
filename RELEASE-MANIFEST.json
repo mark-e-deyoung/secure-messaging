@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.25-rdte",
+  "release": "v0.2.0-alpha.26-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -369,15 +369,15 @@
     },
     {
       "path": "v2/rdte/reservation_cleanup.py",
-      "git_blob": "504311a903cc5be22e3b03c094a66a39670f1a27"
+      "git_blob": "1f242b57c0b6c0eb2d257804f01162dd28a92035"
     },
     {
       "path": "v2/rdte/reservation_overlap.py",
-      "git_blob": "fb9f1c443f121f3a81982c1cf40da22acb629e56"
+      "git_blob": "64d278c6cb5858136ec0d1517d203c44379ccaf9"
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "07ce9ca281070c9edadb283cfe514f8b1cdc8375"
+      "git_blob": "0fe4baeb5af0385f1b824c95fa7d41aec2532151"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -484,7 +484,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Provider overlap diagnostic in disposable fixtures and exact historical active SQLite migration rehearsal; no production cleanup/restore authority, active migration API, ESE delivery parity or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Targeted registrar password-file correction and overlap/cleanup regressions. No production cleanup or restore authority, active migration API, ESE delivery parity or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

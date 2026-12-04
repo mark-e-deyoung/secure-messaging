@@ -162,7 +162,7 @@ def inside():
     return 0 if report["passed"] else 1
 
 def outer():
-    from run_matrix_fixture import IMAGE,NAME,run,state
+    from run_matrix_fixture import IMAGE,NAME,run,state,register_fixture_user
     import reservation_cleanup as rc
     mode=os.environ["SM_OVERLAP_MODE"];block=os.environ["SM_OVERLAP_BLOCK"]
     if mode not in ("guarded-defer","diagnostic-uncoordinated") or block not in ("1","2"):
@@ -202,8 +202,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                 raise RuntimeError("fixture not ready")
             flags=[]
             for name in ("sender","recipient","observer"):
-                password=secrets.token_urlsafe(32)
-                run(["docker","exec",NAME,"register_new_matrix_user","-c","/data/homeserver.yaml","-u",name,"-p",password,"--admin" if name=="observer" else "--no-admin",rc.ORIGIN],quiet=True)
+                password=register_fixture_user(NAME,name,admin=name=="observer")
                 key="SM_CLEANUP_"+name.upper()+"_PASSWORD"
                 env[key]=password;flags.extend(["-e",key])
             for key in ("SM_OVERLAP_MODE","SM_OVERLAP_BLOCK","GITHUB_SHA"):

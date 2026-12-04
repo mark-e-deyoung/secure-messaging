@@ -7,6 +7,7 @@ network access is available during the server/test phase.
 import os
 import sys
 import pathlib
+import re
 import secrets
 import subprocess
 import tempfile
@@ -33,6 +34,40 @@ def run(args, *, quiet=False, required=True, **kwargs):
         # Never echo subprocess arguments (fixture registration passwords).
         raise RuntimeError("fixture subprocess failed: " + args[0] + " status " + str(p.returncode))
     return p
+
+
+def register_fixture_user(container, user, admin=False):
+    """Native password-file option; fixture credentials never in argv/logs."""
+    if user not in ("sender","recipient","outsider","observer") or admin!=(user=="observer"):
+        raise RuntimeError("invalid disposable registration profile")
+    password=secrets.token_urlsafe(32)
+    if os.environ.get("SM_FIXTURE_LEADING_DASH")=="1":
+        password="-"+password
+    helper="""import os, sys, tempfile
+value=sys.stdin.read(256)
+if not value or len(value)>128: raise SystemExit(2)
+fd,path=tempfile.mkstemp(prefix='sm-register-',dir='/tmp')
+with os.fdopen(fd,'w') as stream: stream.write(value)
+print(path)
+"""
+    created=run(["docker","exec","-i",container,"python","-c",helper],input=password,
+                capture_output=True,text=True,required=False)
+    path=created.stdout.strip()
+    if created.returncode or not re.fullmatch(r"/tmp/sm-register-[A-Za-z0-9_]+",path):
+        raise RuntimeError("fixture password-file creation failed")
+    try:
+        result=run(["docker","exec",container,"register_new_matrix_user","-c","/data/homeserver.yaml",
+                    "-u",user,"--password-file",path,"--admin" if admin else "--no-admin",ORIGIN],
+                    capture_output=True,text=True,required=False)
+        if result.returncode:
+            # Do not export raw registrar output or secret-bearing argv.
+            category="argument-parse" if "usage:" in result.stderr.lower() else "registration"
+            raise RuntimeError("fixture "+category+" exit "+str(result.returncode))
+    finally:
+        removed=run(["docker","exec",container,"rm","-f",path],quiet=True,required=False)
+        if removed.returncode:
+            raise RuntimeError("fixture password-file cleanup failed")
+    return password
 
 
 def state():
@@ -125,9 +160,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
                 raise RuntimeError("disposable homeserver did not become ready inside its own namespace")
             print("fixture Synapse ready inside network-disabled namespace",flush=True)
             for user in ("sender","recipient","outsider"):
-                password=secrets.token_urlsafe(32)
-                run(["docker","exec",NAME,"register_new_matrix_user","-c","/data/homeserver.yaml",
-                     "-u",user,"-p",password,"--no-admin",ORIGIN],quiet=True)
+                password=register_fixture_user(NAME,user)
                 env["SM_MATRIX_"+user.upper()+"_PASSWORD"]=password
             run(["docker","cp",str(binary),NAME+":/tmp/sm-fixture.test"],quiet=True)
             run(["docker","exec","--user","0",NAME,"chmod","0755","/tmp/sm-fixture.test"],quiet=True)

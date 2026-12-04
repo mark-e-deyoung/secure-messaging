@@ -193,7 +193,7 @@ def inside():
     return 0 if report["passed"] else 1
 
 def outer():
-    from run_matrix_fixture import IMAGE, NAME, run, state
+    from run_matrix_fixture import IMAGE, NAME, run, state, register_fixture_user
     mode=os.environ["SM_CLEANUP_MODE"];block=os.environ["SM_CLEANUP_BLOCK"]
     if mode not in ("expiry-only","exact-id") or block not in ("1","2"):
         raise RuntimeError("invalid experiment factors")
@@ -228,8 +228,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
         names=["sender","recipient"]+(["observer"] if mode=="exact-id" else [])
         flags=[]
         for name in names:
-            password=secrets.token_urlsafe(32)
-            run(["docker","exec",NAME,"register_new_matrix_user","-c","/data/homeserver.yaml","-u",name,"-p",password,"--admin" if name=="observer" else "--no-admin",ORIGIN],quiet=True)
+            password=register_fixture_user(NAME,name,admin=name=="observer")
             key="SM_CLEANUP_"+name.upper()+"_PASSWORD"
             env[key]=password;flags.extend(["-e",key])
         for key in ("SM_CLEANUP_MODE","SM_CLEANUP_BLOCK","GITHUB_SHA"):
