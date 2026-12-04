@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.24-rdte",
+  "release": "v0.2.0-alpha.25-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -372,6 +372,10 @@
       "git_blob": "504311a903cc5be22e3b03c094a66a39670f1a27"
     },
     {
+      "path": "v2/rdte/reservation_overlap.py",
+      "git_blob": "fb9f1c443f121f3a81982c1cf40da22acb629e56"
+    },
+    {
       "path": "v2/rdte/run_matrix_fixture.py",
       "git_blob": "07ce9ca281070c9edadb283cfe514f8b1cdc8375"
     },
@@ -414,6 +418,14 @@
     {
       "path": "v2/rdte/sqlite-integration/go.sum",
       "git_blob": "ab1021265bc26ded65f40e73c18789d1c7d8a9b7"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/historical_migration_linux_test.go",
+      "git_blob": "caedc0f48e05a4e4a15d4ebb2cb26c07394e30ba"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/historical_migration_v4_linux_test.go",
+      "git_blob": "f74281a85072bc5f1a3318c141b4d5fad992e64f"
     },
     {
       "path": "v2/rdte/sqlite-integration/lease_test.go",
@@ -472,7 +484,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Isolated exact-ID provider cleanup experiment and external signed restore checkpoint rehearsal; no production cleanup/restore authority, active schema migration, ESE delivery parity or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Provider overlap diagnostic in disposable fixtures and exact historical active SQLite migration rehearsal; no production cleanup/restore authority, active migration API, ESE delivery parity or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
