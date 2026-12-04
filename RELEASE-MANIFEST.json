@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.23-rdte",
+  "release": "v0.2.0-alpha.24-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -368,6 +368,10 @@
       "git_blob": "c1841e0f3ab9df675b919e5e4146cc40820b4d85"
     },
     {
+      "path": "v2/rdte/reservation_cleanup.py",
+      "git_blob": "504311a903cc5be22e3b03c094a66a39670f1a27"
+    },
+    {
       "path": "v2/rdte/run_matrix_fixture.py",
       "git_blob": "07ce9ca281070c9edadb283cfe514f8b1cdc8375"
     },
@@ -428,6 +432,10 @@
       "git_blob": "502f3fd59887f861b5131be0ed5a688f40dc6f3c"
     },
     {
+      "path": "v2/rdte/sqlite-integration/restore_anchor_linux_test.go",
+      "git_blob": "1f7d43328fcf6d7eb571961bb8a7eb58c09585f0"
+    },
+    {
       "path": "v2/rdte/sqlite-integration/store_test.go",
       "git_blob": "0a12e2e810c5b56494db3fa49b2ad123e5e44c9c"
     },
@@ -464,7 +472,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Provider native reservation limits and strict synthetic consumer envelope/lifecycle candidate; no production authentication, physical cleanup guarantee, active-state migration, HLIB authority or queue promotion.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Isolated exact-ID provider cleanup experiment and external signed restore checkpoint rehearsal; no production cleanup/restore authority, active schema migration, ESE delivery parity or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

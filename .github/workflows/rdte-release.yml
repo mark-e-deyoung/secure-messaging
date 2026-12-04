@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.23'
+      - 'release/rdte-v0.2.0-alpha.24'
   workflow_dispatch:
 permissions:
   contents: read
@@ -173,30 +173,39 @@ jobs:
           path: v2/out/matrix-${{ matrix.scenario }}/
           retention-days: 7
           if-no-files-found: error
-  reservation-limits:
+  provider-cleanup:
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
         block: [1, 2]
-        quota: [2, 4]
-        ttl: [15, 25]
+        mode: [expiry-only, exact-id]
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 8
+    env:
+      SM_CLEANUP_BLOCK: ${{ matrix.block }}
+      SM_CLEANUP_MODE: ${{ matrix.mode }}
+      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/cleanup-${{ matrix.block }}-${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python .github/scripts/check-release.py
+      - name: Run bounded provider churn and exact-ID cleanup experiment
+        run: python v2/rdte/reservation_cleanup.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cleanup-${{ matrix.block }}-${{ matrix.mode }}
+          path: ${{ env.SM_ARTIFACT_OUT }}/cleanup-trials.json
+          retention-days: 7
+          if-no-files-found: error
+  windows-native-core:
+    runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
-        shell: bash
-        working-directory: v2/rdte/artifact-integration
-    env:
-      CGO_ENABLED: '1'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-      SM_RESERVATION_BLOCK: ${{ matrix.block }}
-      SM_RESERVATION_QUOTA: ${{ matrix.quota }}
-      SM_RESERVATION_TTL: ${{ matrix.ttl }}
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/reservation-${{ matrix.block }}-${{ matrix.quota }}-${{ matrix.ttl }}
+        shell: pwsh
+        working-directory: v2
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -205,19 +214,11 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - name: Verify reviewed release and retained dependency lock
+      - name: Verify snapshot and native toolchain
         run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - name: Actual native reservation expiry and limits
-        run: python ../run_matrix_fixture.py reservation-limits
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: reservation-${{ matrix.block }}-${{ matrix.quota }}-${{ matrix.ttl }}
-          path: ${{ env.SM_ARTIFACT_OUT }}/
-          retention-days: 7
-          if-no-files-found: error
+          python ../.github/scripts/check-release.py
+          if ((go env GOVERSION) -ne 'go1.27.4') { throw 'toolchain mismatch' }
+      - name: Native ESE and core tests (not delivery parity)
+        run: go test -mod=readonly -v -count=2 -timeout=180s ./core
+      - name: Native consumer envelope regression
+        run: go test -mod=readonly -v -count=2 -timeout=120s ./cmd/demo
