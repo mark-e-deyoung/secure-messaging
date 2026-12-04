@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.27-rdte",
+  "release": "v0.2.0-alpha.28-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -13,7 +13,7 @@
     },
     {
       "path": "v2/clients/dotnet/Program.cs",
-      "git_blob": "04272aa632b5ca5fcd39f28a8c18d45a2f727261"
+      "git_blob": "b7018e8a59103b7b2bb39549b69e117268f9815f"
     },
     {
       "path": "v2/clients/dotnet/global.json",
@@ -21,7 +21,7 @@
     },
     {
       "path": "v2/clients/java/FixtureClient.java",
-      "git_blob": "e98a1eb98c4bb35aba4b4aa5ea1e64d3b84de809"
+      "git_blob": "69230785b086ede46d3ad89d2f52df04f2daa993"
     },
     {
       "path": "v2/clients/powershell/FixtureClient.ps1",
@@ -54,6 +54,10 @@
     {
       "path": "v2/conformance/store_test.go",
       "git_blob": "e2cab5fae85954c3896b0de026264297ef2c1687"
+    },
+    {
+      "path": "v2/core/authorized_read.go",
+      "git_blob": "a81077ff33c6eb1343d0dd86be8874bfc7bf2144"
     },
     {
       "path": "v2/core/command.go",
@@ -153,11 +157,15 @@
     },
     {
       "path": "v2/policy/policy.go",
-      "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
+      "git_blob": "5642546ab2e3be9cdd938385666f26ca0ec179f0"
     },
     {
       "path": "v2/policy/policy_test.go",
       "git_blob": "488219312f077fc13d4049a7569246669247f25a"
+    },
+    {
+      "path": "v2/policy/profile_floor_test.go",
+      "git_blob": "3cd9eae2d59bc2e824bf1533c34c945ea28b6a50"
     },
     {
       "path": "v2/policy/registry.go",
@@ -193,7 +201,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "1d10dc8d7dea55f6cbaa77dbe34493022b59b42b"
+      "git_blob": "27d6a25cd934a6a03592d683ada83e441e7b9e47"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -228,6 +236,14 @@
       "git_blob": "c5428d2740ecaa6bc40788f68e7817c1341bf4bc"
     },
     {
+      "path": "v2/rdte/artifact-integration/ingress.go",
+      "git_blob": "584a129ca2007c99a71d17e0f68118e1407080a0"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/ingress_test.go",
+      "git_blob": "5a2e5b72d509f2cb7d9d13a43a25fa8b5c1ecb71"
+    },
+    {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
       "git_blob": "7a128ccc34216ff5fb70fc3fe8e98e1d34578001"
     },
@@ -253,7 +269,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate.go",
-      "git_blob": "b142d11cfd299c4fb461595f8773c6fe0309b82a"
+      "git_blob": "b74588a91ced11ac1bc54f4b81a8eeaf89dd52ec"
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate_test.go",
@@ -332,12 +348,20 @@
       "git_blob": "395b612e81106f9a163c1b71ac08051dea690430"
     },
     {
+      "path": "v2/rdte/dotnet_boundary_probe.py",
+      "git_blob": "1d0ee7e918796e33e67dedefa3091fd592f37895"
+    },
+    {
       "path": "v2/rdte/install_temurin.py",
       "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
     },
     {
       "path": "v2/rdte/interop_probe.py",
       "git_blob": "740ef4514e888c42822df74fdc832b20d5b54421"
+    },
+    {
+      "path": "v2/rdte/java_boundary_probe.py",
+      "git_blob": "3790402beff67dfcdd607eb30623e54fee6d41f8"
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/fixture/fixture.go",
@@ -385,7 +409,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "fadb36f8120a046406d1f5a560bfc4168c4f3d2b"
+      "git_blob": "c0cc4f57a15806af1e096e34bd8497ac28972e86"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -492,7 +516,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Pinned provider native lock and independent role process fixtures; no production maintenance API, HLIB authority, full autonomous recovery, active migration API, ESE delivery parity or queue promotion.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Authenticated confidential artifact ingress with synthetic fixture CA and trusted resolver, candidate stricter profile floor, SDK framing. No production HLIB authority, autonomous dispatch/restart, whole DB encryption, active migration API or ESE delivery parity.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

@@ -51,7 +51,11 @@ func Evaluate(r Request,e Evidence,now time.Time)error {
  switch r.Profile {
  case Standard:need=[]Capability{AuthenticatedPeer,ProtectedTransport}
  case Confidential:need=[]Capability{AuthenticatedPeer,VerifiedDevice,E2EE,ProtectedArtifact,CiphertextPersistence,AuthenticatedReceipt}
- case LiveSecret:need=[]Capability{AuthenticatedPeer,VerifiedDevice,E2EE,NoPlaintextPersistence}
+ // LiveSecret is the conservative confidential-artifact floor plus explicit
+ // no-plaintext persistence. A separately qualified ephemeral transport
+ // may need an explicit different profile; do not infer it from missing
+ // ciphertext-persistence evidence.
+ case LiveSecret:need=[]Capability{AuthenticatedPeer,VerifiedDevice,E2EE,ProtectedArtifact,CiphertextPersistence,AuthenticatedReceipt,NoPlaintextPersistence}
  default:return ErrUnqualified
  }
  if r.RequireForwardSecrecy{need=append(need,ForwardSecrecy)}

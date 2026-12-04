@@ -12,6 +12,7 @@ import (
  "os"
  "path/filepath"
  "reflect"
+ "sync/atomic"
  "testing"
  "time"
 
@@ -31,11 +32,12 @@ func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
  if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
  return result.EventID
 }
-func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false)}
-func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false)}
-func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false)}
-func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true)}
-func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent bool){
+func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false,false)}
+func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false,false)}
+func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false,false)}
+func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,false)}
+func TestCombinedAuthenticatedIngress(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true)}
+func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,ingress bool){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
@@ -55,7 +57,7 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent 
  bu:=matrixUser{string(b.Client.UserID),b.Client.AccessToken,string(b.Client.DeviceID)}
  f:=newFixture(t)
  plain:=bytes.Repeat([]byte("synthetic-combined-artifact-marker\n"),4096)
- raw,err:=Seal(f.trust,f.grant,f.sender,bytes.NewReader(plain),f.now);must(t,err)
+ raw,err:=PrepareArtifact(f.trust,f.grant,f.sender,bytes.NewReader(plain),f.now);must(t,err)
  path:=filepath.Join(t.TempDir(),"combined.sqlite")
  db,store:=openStore(t,path)
  pub,priv:=key(t)
@@ -71,7 +73,19 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent 
  must(t,store.RequireFixtureTrust(guard.Scope))
  svc:=Service{Store:store,Trust:f.trust,Registry:&RegistryGate{Verifier:verifier,Snapshot:one,Clock:clock}}
  msg:=f.grant.Body.Message
- r,err:=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)
+ var r core.Record
+ var admission atomic.Pointer[IngressAdmission]
+ var endpoint ingressHarness
+ if ingress{
+  admission.Store(&IngressAdmission{svc,f.grant,ingressRecipient})
+  endpoint=ingressHarnessFor(t,func(_ string,q IngressRequest)(IngressAdmission,error){return *admission.Load(),nil},clock)
+  q:=ingressRequest(f,"submit","submit-1")
+  status,accepted,_:=ingressCall(t,endpoint,endpoint.Client,q,bytes.NewReader(raw),nil);ingressStatus(t,status,200)
+  if accepted.State!=core.Accepted||accepted.Version!=1{t.Fatal("authenticated ingress not accepted")}
+  status,again,_:=ingressCall(t,endpoint,endpoint.Client,q,bytes.NewReader(raw),nil);ingressStatus(t,status,200)
+  if again!=accepted{t.Fatal("authenticated ingress replay changed receipt")}
+  r,_,err=store.Read(msg);checkState(t,r,err,core.Accepted,1)
+ }else{r,err=svc.Submit(raw,"submit-1",f.now);checkState(t,r,err,core.Accepted,1)}
  scopeParts:=[]string{matrixOrigin,au.ID,au.Device,room.String(),bu.ID,bu.Device,string(ap.SigningKey),string(ap.IdentityKey),string(bp.SigningKey),string(bp.IdentityKey),core.WireNativeMatrix,digest([]byte(au.Token))}
  if preallocated{scopeParts=append(scopeParts,core.MediaMatrixPreallocated)}
  scope,err:=hashValue(scopeParts);must(t,err)
@@ -252,6 +266,15 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent 
  again,err:=svc.AckNativeReturn(msg,"ack",4,signedAck.Proof,signedWitness,f.now);if err!=nil||again!=r{t.Fatal("return receipt replay mismatch")}
  if _,_,err=svc.RecoverNativeReturn(msg,returnScope,4,f.now);err==nil{t.Fatal("completed return still dispatchable")}
  r,err=svc.Complete(msg,"complete",5,f.now);checkState(t,r,err,core.Completed,6)
+ if ingress{
+  admission.Store(&IngressAdmission{svc,f.grant,ingressRecipient})
+  q:=ingressRequest(f,"status","")
+  status,result,_:=ingressCall(t,endpoint,endpoint.Client,q,nil,nil);ingressStatus(t,status,200)
+  if result.State!=core.Completed||result.Version!=6{t.Fatal("authenticated consumer completion mismatch")}
+  cancel:=ingressRequest(f,"cancel","late-cancel");cancel.Expected=1
+  status,_,_=ingressCall(t,endpoint,endpoint.Client,cancel,nil,nil);ingressStatus(t,status,409)
+  t.Log("actual authenticated consumer ingress, exact sealed replay and completed native Matrix status PASS")
+ }
  extra:=mf.Login(t,ctx,"recipient","FIXTURE-E2EE-UNVERIFIED")
  extra.Sync(t,ctx)
  if mf.CheckRoom(ctx,a,room,pins)==nil{t.Fatal("unapproved device accepted")}
@@ -259,7 +282,7 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent 
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"whole_database_encrypted":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"authenticated_consumer_ingress":ingress,"consumer_completed_status":ingress,"whole_database_encrypted":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
