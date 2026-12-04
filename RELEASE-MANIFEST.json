@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.27-rdte",
+  "release": "v0.2.0-alpha.27-sdk.1-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -13,7 +13,7 @@
     },
     {
       "path": "v2/clients/dotnet/Program.cs",
-      "git_blob": "04272aa632b5ca5fcd39f28a8c18d45a2f727261"
+      "git_blob": "0efb7591686f7982f5c1f9ccc9bf5f706623972c"
     },
     {
       "path": "v2/clients/dotnet/global.json",
@@ -21,7 +21,7 @@
     },
     {
       "path": "v2/clients/java/FixtureClient.java",
-      "git_blob": "e98a1eb98c4bb35aba4b4aa5ea1e64d3b84de809"
+      "git_blob": "69230785b086ede46d3ad89d2f52df04f2daa993"
     },
     {
       "path": "v2/clients/powershell/FixtureClient.ps1",
@@ -340,6 +340,10 @@
       "git_blob": "740ef4514e888c42822df74fdc832b20d5b54421"
     },
     {
+      "path": "v2/rdte/java_boundary_probe.py",
+      "git_blob": "209358e8f43a6f2f3aad450949a813c96c0fcaa8"
+    },
+    {
       "path": "v2/rdte/matrix-e2ee-integration/fixture/fixture.go",
       "git_blob": "5414f9fee7c76e893b564d22aeb37c7fb6225578"
     },
@@ -386,6 +390,10 @@
     {
       "path": "v2/rdte/run_matrix_fixture.py",
       "git_blob": "fadb36f8120a046406d1f5a560bfc4168c4f3d2b"
+    },
+    {
+      "path": "v2/rdte/sdk_interop_probe.py",
+      "git_blob": "63b6aec6519b1f9bd17ac9af478513280d42006c"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -492,7 +500,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Pinned provider native lock and independent role process fixtures; no production maintenance API, HLIB authority, full autonomous recovery, active migration API, ESE delivery parity or queue promotion.",
+  "excluded": "Synthetic SDK qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Original Alpha.27 provider/storage/policy sources retained; no new provider, policy, authority or release acceptance. Only bounded Java/.NET fixture and shared test probes changed.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
