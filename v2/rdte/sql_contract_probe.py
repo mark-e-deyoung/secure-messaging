@@ -43,7 +43,7 @@ def initialize(path):
         db.execute('BEGIN')
         db.execute(statement('CREATE TABLE IF NOT EXISTS sm_schema'))
         db.execute(statement('INSERT INTO sm_schema'))
-        assert db.execute(statement('SELECT version FROM sm_schema')).fetchone() == (3,)
+        assert db.execute(statement('SELECT version FROM sm_schema')).fetchone() == (4,)
         db.execute(statement('CREATE TABLE IF NOT EXISTS sm_records'))
         db.execute(statement('CREATE TABLE IF NOT EXISTS sm_receipts'))
         db.commit()
@@ -54,7 +54,7 @@ def apply(path, op, expected, target, crash=False):
     command = json.dumps({'id': 'fixture', 'op_id': op, 'expected': expected, 'state': target}, sort_keys=True)
     try:
         db.execute('BEGIN')
-        assert db.execute(LOCK, (3,)).rowcount == 1
+        assert db.execute(LOCK, (4,)).rowcount == 1
         prior = db.execute(REPLAY, ('fixture-principal', op)).fetchone()
         if prior:
             if prior[0] != command:

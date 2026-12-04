@@ -19,6 +19,7 @@ type ProviderObservation struct {
  Media string
  RemoteID string
  WireSHA256 string `json:",omitempty"`
+ AllocationExpiresMS int64 `json:",omitempty"`
  Outcome string
  Issued int64
 }
@@ -46,6 +47,7 @@ func(s Service)ReserveProviderUpload(p SignedWorkerGrant,c SignedWorkerCommand,n
 }
 func(s Service)verifyObservation(p SignedWorkerGrant,e core.ProviderEffect,o SignedProviderObservation,outcome string,now time.Time)error{
  b:=o.Body
+ if (outcome=="allocation_verified"&&b.AllocationExpiresMS<=0)||(outcome!="allocation_verified"&&b.AllocationExpiresMS!=0){return errDenied}
  if len(s.Trust.Observer)!=ed25519.PublicKeySize||digest(s.Trust.Observer)==digest(p.Body.SigningKey)||
   digest(s.Trust.Observer)==digest(s.Trust.Sender)||digest(s.Trust.Observer)==digest(s.Trust.Recipient)||
   !verify(s.Trust.Observer,"provider-observation",b,o.Signature)||

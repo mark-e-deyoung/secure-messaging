@@ -61,12 +61,12 @@ def diagnose():
 
 def main():
     # Fixed independent profiles; do not accept arbitrary test paths or commands.
-    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe")):
-        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe]")
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated]")
     scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
     module="matrix-e2ee-integration" if scenario=="e2ee" else "artifact-integration"
-    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation"}[scenario]
-    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
+    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery"}[scenario]
+    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
     if scenario=="media-doe": expected={"media-trials.json"}
     env = os.environ.copy()
     host_output = pathlib.Path(env["SM_ARTIFACT_OUT"]).resolve()

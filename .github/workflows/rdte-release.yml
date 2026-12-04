@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.20'
+      - 'release/rdte-v0.2.0-alpha.21'
   workflow_dispatch:
 permissions:
   contents: read
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [local, matrix]
+        scenario: [local, matrix, preallocated]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
@@ -101,10 +101,13 @@ jobs:
           test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
       - name: Repeated admission, sealed persistence, signature and recovery tests
         if: matrix.scenario == 'local'
-        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery|TestNativeReturnGuardAndAtomicAck)$' ./...
+        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery|TestNativeReturnGuardAndAtomicAck|TestSignedCanonicalMediaAllocation)$' ./...
       - name: Actual isolated Matrix authenticated media and signed receipt
         if: matrix.scenario == 'matrix'
         run: python ../run_matrix_fixture.py
+      - name: Actual canonical Matrix media reservation and exact-address replay
+        if: matrix.scenario == 'preallocated'
+        run: python ../run_matrix_fixture.py preallocated
       - name: Retain exact candidate module lock and synthetic output
         run: |
           mkdir -p "$SM_ARTIFACT_OUT"
@@ -116,143 +119,5 @@ jobs:
         with:
           name: artifact-${{ matrix.scenario }}-synthetic
           path: v2/out/artifact-${{ matrix.scenario }}/
-          retention-days: 7
-          if-no-files-found: error
-  media-doe:
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        block: [1, 2, 3, 4]
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/artifact-integration
-    env:
-      CGO_ENABLED: '1'
-      GOMAXPROCS: '2'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-      SM_MEDIA_DOE_BLOCK: ${{ matrix.block }}
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/media-doe-${{ matrix.block }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify reviewed release and retained dependency lock
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - name: Actual randomized Matrix media reservation fault block
-        run: python ../run_matrix_fixture.py media-doe
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: doe005-block-${{ matrix.block }}
-          path: ${{ env.SM_ARTIFACT_OUT }}/media-trials.json
-          retention-days: 7
-          if-no-files-found: error
-  arrival-doe:
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        block: [1, 2, 3, 4, 5, 6]
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/sqlite-integration
-    env:
-      CGO_ENABLED: '1'
-      GOMAXPROCS: '2'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-      SM_OPENLOOP_BLOCK: ${{ matrix.block }}
-      SM_DOE_OUT: ${{ github.workspace }}/v2/out/arrival-doe-${{ matrix.block }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify reviewed release and retained dependency lock
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - name: Execute independently paced offered load
-        run: go test -mod=readonly -v -count=1 -timeout=180s -run '^TestDOE006OpenLoop$' .
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: doe006-block-${{ matrix.block }}
-          path: ${{ env.SM_DOE_OUT }}/arrival-trials.json
-          retention-days: 7
-          if-no-files-found: error
-  media-analysis:
-    if: always()
-    needs: [media-doe]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: doe005-block-*
-          path: doe-input
-      - name: Verify and analyze all preregistered media cells
-        run: |
-          python .github/scripts/check-release.py
-          python v2/rdte/doe/analyze_continuation.py --track media --input doe-input --output doe-analysis --source "$GITHUB_SHA"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: doe005-analysis
-          path: doe-analysis/
-          retention-days: 7
-          if-no-files-found: error
-  arrival-analysis:
-    if: always()
-    needs: [arrival-doe]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: doe006-block-*
-          path: doe-input
-      - name: Verify and analyze all offered outcomes
-        run: |
-          python .github/scripts/check-release.py
-          python v2/rdte/doe/analyze_continuation.py --track arrival --input doe-input --output doe-analysis --source "$GITHUB_SHA"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: doe006-analysis
-          path: doe-analysis/
           retention-days: 7
           if-no-files-found: error

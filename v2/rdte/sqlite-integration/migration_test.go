@@ -37,13 +37,16 @@ func TestExplicitMetadataOnlyMigration(t *testing.T){
  if _,err:=core.NewSQLite(db);err==nil{t.Fatal("automatic migration")}
  if err:=core.MigrateFixtureSQLite2To3(db);err!=nil{t.Fatal(err)}
  if err:=core.MigrateFixtureSQLite2To3(db);err!=nil{t.Fatal("repeat migration",err)}
+ if _,err:=core.NewSQLite(db);err==nil{t.Fatal("automatic v3->v4 migration")}
+ if err:=core.MigrateFixtureSQLite3To4(db);err!=nil{t.Fatal(err)}
+ if err:=core.MigrateFixtureSQLite3To4(db);err!=nil{t.Fatal("repeat v4 migration",err)}
  s,err:=core.NewSQLite(db);if err!=nil{t.Fatal(err)}
  p:=core.Principal{ID:"demo-sender",Role:"sender"}
  c:=core.Command{ID:"migration-fixture",OpID:"submit",Action:"submit"}
  r,ok,err:=s.Read(c.ID);if err!=nil||!ok||r.Version!=1{t.Fatalf("metadata lost %+v %v",r,err)}
  replay,err:=(core.Engine{Store:s}).Apply(p,c);if err!=nil||replay!=r{t.Fatalf("receipt lost %+v %v",replay,err)}
  var version int
- if err=db.QueryRow("SELECT version FROM sm_schema WHERE id=1").Scan(&version);err!=nil||version!=3{t.Fatalf("schema %d %v",version,err)}
+ if err=db.QueryRow("SELECT version FROM sm_schema WHERE id=1").Scan(&version);err!=nil||version!=4{t.Fatalf("schema %d %v",version,err)}
 }
 func TestMigrationRejectsSealedAndUnknownSchema(t *testing.T){
  path:=filepath.Join(t.TempDir(),"sealed.sqlite")

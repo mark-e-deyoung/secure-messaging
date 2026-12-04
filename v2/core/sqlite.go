@@ -15,9 +15,9 @@ import (
 // fixture operations; never pass plaintext or credentials.
 // Production storage encryption, schema migration and recovery are separate gates.
 type SQLite struct { db *sql.DB; trust *TrustUse }
-// Version 3 adds mandatory staged native return receipts. Older readers
-// must not bypass this invariant. Migration requires explicit admission.
-const schemaVersion = 3
+// Version 4 adds versioned preallocated-media effect intent. Old writers
+// must not bypass its invariants. Migration requires explicit admission.
+const schemaVersion = 4
 
 func NewSQLite(db *sql.DB) (*SQLite,error) {
  if db==nil {return nil,ErrInput}
@@ -28,7 +28,7 @@ func NewSQLite(db *sql.DB) (*SQLite,error) {
  defer tx.Rollback()
  for _,q:=range []string{
   "CREATE TABLE IF NOT EXISTS sm_schema (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL)",
-  "INSERT INTO sm_schema(id,version) VALUES(1,3) ON CONFLICT(id) DO NOTHING",
+  "INSERT INTO sm_schema(id,version) VALUES(1,4) ON CONFLICT(id) DO NOTHING",
  } {if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,err}}
  var version int
  if err=tx.QueryRowContext(ctx,"SELECT version FROM sm_schema WHERE id=1").Scan(&version);err!=nil{return nil,err}

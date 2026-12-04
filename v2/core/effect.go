@@ -20,6 +20,8 @@ var ErrAmbiguous=errors.New("provider_upload_outcome_unknown")
 type EffectStage string
 const (
  EffectIntent EffectStage="intent"
+ EffectAllocationUnknown EffectStage="allocation_unknown"
+ EffectMediaReserved EffectStage="media_reserved"
  EffectUploadUnknown EffectStage="upload_unknown"
  EffectMediaReady EffectStage="media_ready"
  EffectPublishPending EffectStage="publish_pending"
@@ -33,6 +35,8 @@ type ProviderEffect struct {
  Stage EffectStage
  Media string
  RemoteID string
+ MediaMode string `json:",omitempty"`
+ AllocationExpiresMS int64 `json:",omitempty"`
  WireMode string `json:",omitempty"`
  WireSHA256 string `json:",omitempty"`
 }
@@ -62,8 +66,19 @@ func validEffect(e ProviderEffect)bool{
  if e.WireMode==WireNativeMatrix{
   if e.Stage==EffectPublishPending||e.Stage==EffectAccepted{if !digestOK(e.WireSHA256){return false}}else if e.WireSHA256!=""{return false}
  }
+ if e.MediaMode==""{
+  if e.AllocationExpiresMS!=0||e.Stage==EffectAllocationUnknown||e.Stage==EffectMediaReserved{return false}
+ }else if e.MediaMode==MediaMatrixPreallocated{
+  if e.WireMode!=""{return false}
+  switch e.Stage{
+  case EffectIntent,EffectAllocationUnknown:if e.AllocationExpiresMS!=0||e.Media!=""{return false}
+  case EffectMediaReserved,EffectMediaReady,EffectPublishPending,EffectAccepted:if e.AllocationExpiresMS<=0||!matrixLocatorOK(e.Media){return false}
+  default:return false
+  }
+ }else{return false}
  switch e.Stage{
- case EffectIntent,EffectUploadUnknown:return e.Media==""&&e.RemoteID==""
+ case EffectIntent,EffectUploadUnknown,EffectAllocationUnknown:return e.Media==""&&e.RemoteID==""
+ case EffectMediaReserved:return locatorOK(e.Media)&&e.RemoteID==""
  case EffectMediaReady,EffectPublishPending:return locatorOK(e.Media)&&e.RemoteID==""
  case EffectAccepted:return locatorOK(e.Media)&&locatorOK(e.RemoteID)
  default:return false
@@ -113,7 +128,7 @@ func(s *SQLite)effectMutationTx(id,owner string,fence uint64,now time.Time,scope
   if current.Scope!=scope||current.PacketSHA256!=packet||current.Stage==EffectAccepted{return ProviderEffect{},ErrConflict}
  }else{current=ProviderEffect{ID:effectID(id,scope,packet),Message:id,Scope:scope,PacketSHA256:packet,Stage:EffectIntent}}
  next,err:=mutate(ctx,tx,current,exists);if err!=nil{return ProviderEffect{},err}
- if exists&&(next.WireMode!=current.WireMode||(current.WireSHA256!=""&&next.WireSHA256!=current.WireSHA256)){return ProviderEffect{},ErrConflict}
+ if exists&&(next.MediaMode!=current.MediaMode||next.WireMode!=current.WireMode||(current.Media!=""&&next.Media!=current.Media)||(current.AllocationExpiresMS!=0&&next.AllocationExpiresMS!=current.AllocationExpiresMS)||(current.WireSHA256!=""&&next.WireSHA256!=current.WireSHA256)){return ProviderEffect{},ErrConflict}
  if next.ID!=current.ID||next.Message!=id||next.Scope!=scope||next.PacketSHA256!=packet{return ProviderEffect{},ErrEffect}
  if !exists||next!=current{if err=writeEffect(ctx,tx,next);err!=nil{return ProviderEffect{},err}}
  finalNow,err:=s.checkTrust(ctx,tx);if err!=nil{return ProviderEffect{},err}
@@ -121,11 +136,11 @@ func(s *SQLite)effectMutationTx(id,owner string,fence uint64,now time.Time,scope
  if err=tx.Commit();err!=nil{return ProviderEffect{},err};return next,nil
 }
 func(s *SQLite)PrepareFixtureEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){
- return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,_ bool)(ProviderEffect,error){if e.WireMode!=""{return ProviderEffect{},ErrConflict};return e,nil})
+ return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,_ bool)(ProviderEffect,error){if e.WireMode!=""||e.MediaMode!=""{return ProviderEffect{},ErrConflict};return e,nil})
 }
 func(s *SQLite)ReserveFixtureUpload(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){
  return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,exists bool)(ProviderEffect,error){
-  if !exists{return ProviderEffect{},ErrEffect}
+  if !exists||e.MediaMode!=""{return ProviderEffect{},ErrEffect}
   if e.Stage==EffectUploadUnknown{return ProviderEffect{},ErrAmbiguous}
   if e.Stage!=EffectIntent{return ProviderEffect{},ErrEffect}
   e.Stage=EffectUploadUnknown;return e,nil
@@ -139,7 +154,10 @@ func(s *SQLite)RecordFixtureMedia(id,owner string,fence uint64,now time.Time,sco
  return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,exists bool)(ProviderEffect,error){
   if !exists{return ProviderEffect{},ErrEffect}
   if e.Stage==EffectMediaReady||e.Stage==EffectPublishPending{if e.Media==media{return e,nil};return ProviderEffect{},ErrConflict}
-  if e.Stage!=EffectUploadUnknown{return ProviderEffect{},ErrEffect}
+  if e.MediaMode==MediaMatrixPreallocated{
+   if e.Stage!=EffectMediaReserved{return ProviderEffect{},ErrEffect}
+   if e.Media!=media{return ProviderEffect{},ErrConflict}
+  }else if e.Stage!=EffectUploadUnknown{return ProviderEffect{},ErrEffect}
   e.Stage=EffectMediaReady;e.Media=media;return e,nil
  })
 }

@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.20-rdte",
+  "release": "v0.2.0-alpha.21-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -12,12 +12,12 @@
       "git_blob": "238f157e2e4d1865e290386b8f156d70d29c8f42"
     },
     {
-      "path": "v2/clients/dotnet/global.json",
-      "git_blob": "c4d05b841349fcbb00d28cbc16fb0a98ab96b7fc"
-    },
-    {
       "path": "v2/clients/dotnet/Program.cs",
       "git_blob": "04272aa632b5ca5fcd39f28a8c18d45a2f727261"
+    },
+    {
+      "path": "v2/clients/dotnet/global.json",
+      "git_blob": "c4d05b841349fcbb00d28cbc16fb0a98ab96b7fc"
     },
     {
       "path": "v2/clients/java/FixtureClient.java",
@@ -28,44 +28,44 @@
       "git_blob": "2858f25768748d5f5fba02cc05facf6e177289dc"
     },
     {
-      "path": "v2/cmd/demo/main_test.go",
-      "git_blob": "da70dd41094a73a3ecf622324619425d5bda1faa"
-    },
-    {
       "path": "v2/cmd/demo/main.go",
       "git_blob": "45c0b2363b5b6de3d78f06bfc82b05db5fd163f4"
+    },
+    {
+      "path": "v2/cmd/demo/main_test.go",
+      "git_blob": "da70dd41094a73a3ecf622324619425d5bda1faa"
     },
     {
       "path": "v2/cmd/wasm/main.go",
       "git_blob": "2f8857edf7f4b288769d7a0de7bcff37c4e6d5a3"
     },
     {
-      "path": "v2/conformance/store_test.go",
-      "git_blob": "e2cab5fae85954c3896b0de026264297ef2c1687"
-    },
-    {
       "path": "v2/conformance/store.go",
       "git_blob": "3a1d75c80c3c3854604b1a8cc2547077c4c80e21"
     },
     {
-      "path": "v2/core/command_test.go",
-      "git_blob": "6a7f21f563e57d763417128fb4d6f5686eae1eb9"
+      "path": "v2/conformance/store_test.go",
+      "git_blob": "e2cab5fae85954c3896b0de026264297ef2c1687"
     },
     {
       "path": "v2/core/command.go",
       "git_blob": "e23e62843cc1ae6d2a204e65efce842069052ecc"
     },
     {
-      "path": "v2/core/core_test.go",
-      "git_blob": "1b9baac60603821cb8803763bd7e530d6b89f567"
+      "path": "v2/core/command_test.go",
+      "git_blob": "6a7f21f563e57d763417128fb4d6f5686eae1eb9"
     },
     {
       "path": "v2/core/core.go",
       "git_blob": "20570685e0202754bbd7b8fab4cf21d74c1a353b"
     },
     {
+      "path": "v2/core/core_test.go",
+      "git_blob": "1b9baac60603821cb8803763bd7e530d6b89f567"
+    },
+    {
       "path": "v2/core/effect.go",
-      "git_blob": "1b9e6d93d8e9605b23ed3c023180984894175f66"
+      "git_blob": "7508e1d267404e3c5930cd783bc69b188d2f4250"
     },
     {
       "path": "v2/core/ese_bound_windows.go",
@@ -84,16 +84,24 @@
       "git_blob": "0e73fd7b85dac286ea15ec5224d5a5a2378ce83f"
     },
     {
-      "path": "v2/core/ese_windows_test.go",
-      "git_blob": "368a88e9fd77e8636f5eae2ee3b38f44b1482b25"
-    },
-    {
       "path": "v2/core/ese_windows.go",
       "git_blob": "b144e9829ce4a8be1fcf1489460a6b7d45d0b8b2"
     },
     {
+      "path": "v2/core/ese_windows_test.go",
+      "git_blob": "368a88e9fd77e8636f5eae2ee3b38f44b1482b25"
+    },
+    {
       "path": "v2/core/lease.go",
       "git_blob": "3a682b5dd539235cba935225ae16393b6cfac1c5"
+    },
+    {
+      "path": "v2/core/media_reservation.go",
+      "git_blob": "3f2a02fc13f543baaf4066c94e187d98e2c92433"
+    },
+    {
+      "path": "v2/core/migrate_media_sqlite.go",
+      "git_blob": "abf26e04f45072b8dac075d4a9fc279991e2d536"
     },
     {
       "path": "v2/core/migrate_sqlite.go",
@@ -105,7 +113,7 @@
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "8612cfc4e185e79db99b892ecc790bb1169b1940"
+      "git_blob": "ac7396f7166ae7345560df436b7b55e51db22476"
     },
     {
       "path": "v2/core/trust_checkpoint.go",
@@ -117,27 +125,27 @@
     },
     {
       "path": "v2/core/wire_event.go",
-      "git_blob": "5a1147ed2a26b8dad3079918623b91d28f70598b"
-    },
-    {
-      "path": "v2/core/writer_queue_test.go",
-      "git_blob": "f49ad4bcbd91e7f65a0887ccbf9b22666a7c43d5"
+      "git_blob": "4907edf61f3a24aaacb6c0af7e5b70b85c1d1589"
     },
     {
       "path": "v2/core/writer_queue.go",
       "git_blob": "50353e68cb2140bbb44f96dae983ce84bcb297a9"
     },
     {
+      "path": "v2/core/writer_queue_test.go",
+      "git_blob": "f49ad4bcbd91e7f65a0887ccbf9b22666a7c43d5"
+    },
+    {
       "path": "v2/go.mod",
       "git_blob": "c7be7432505587d5445e60de3191a5353ae3ad92"
     },
     {
-      "path": "v2/policy/policy_test.go",
-      "git_blob": "488219312f077fc13d4049a7569246669247f25a"
-    },
-    {
       "path": "v2/policy/policy.go",
       "git_blob": "1e211b9d7da5fe7410c03ee07d59a02ab482c4a8"
+    },
+    {
+      "path": "v2/policy/policy_test.go",
+      "git_blob": "488219312f077fc13d4049a7569246669247f25a"
     },
     {
       "path": "v2/policy/registry.go",
@@ -152,16 +160,12 @@
       "git_blob": "4a9619f5fec6b6db0d375416d3432c892054a7af"
     },
     {
-      "path": "v2/rdte/artifact-integration/artifact_test.go",
-      "git_blob": "4ef2e7d911bbbb98fe08b4a65036373541c660e4"
-    },
-    {
       "path": "v2/rdte/artifact-integration/artifact.go",
       "git_blob": "c25558f9a48a49ba96fb6093d6fdd8f34d43db59"
     },
     {
-      "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "f93d749348f6557f404564c6cd123b3a9575c2f3"
+      "path": "v2/rdte/artifact-integration/artifact_test.go",
+      "git_blob": "4ef2e7d911bbbb98fe08b4a65036373541c660e4"
     },
     {
       "path": "v2/rdte/artifact-integration/combined.mod",
@@ -170,6 +174,10 @@
     {
       "path": "v2/rdte/artifact-integration/combined.sum",
       "git_blob": "0934dd9db9003ce9b2b76f2d4fc8858622c948f1"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/combined_test.go",
+      "git_blob": "f93d749348f6557f404564c6cd123b3a9575c2f3"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -201,47 +209,59 @@
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
-      "git_blob": "d6e6d0942661e53779b0564deec135af76ebd224"
+      "git_blob": "7a128ccc34216ff5fb70fc3fe8e98e1d34578001"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/media_reservation.go",
+      "git_blob": "12c496668b1f87648bb2e1b5d05d40e958b6e308"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/media_reservation_test.go",
+      "git_blob": "d7110aa523dc3a8da11fa431c1c4ea597fe9ab2f"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/provider.go",
+      "git_blob": "c9d320d5d744dc593b5fb816911edd2444ee3386"
     },
     {
       "path": "v2/rdte/artifact-integration/provider_test.go",
       "git_blob": "4a1e28e1533438509802c6a6293d8f957af50cbc"
     },
     {
-      "path": "v2/rdte/artifact-integration/provider.go",
-      "git_blob": "7742f3ab5e415469142ecc4ba9fb1e9b55432269"
-    },
-    {
       "path": "v2/rdte/artifact-integration/publisher_crash_test.go",
       "git_blob": "89b0e1e37e2b7c5c0542143fb32432b9e99ecf49"
-    },
-    {
-      "path": "v2/rdte/artifact-integration/registry_gate_test.go",
-      "git_blob": "ecd4af336870d90bb4bb6626d7f7eb1d0c22b02e"
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate.go",
       "git_blob": "b142d11cfd299c4fb461595f8773c6fe0309b82a"
     },
     {
-      "path": "v2/rdte/artifact-integration/return_wire_test.go",
-      "git_blob": "35d9f63e5d32e606c36f217fb79ed2175fd32f02"
+      "path": "v2/rdte/artifact-integration/registry_gate_test.go",
+      "git_blob": "ecd4af336870d90bb4bb6626d7f7eb1d0c22b02e"
     },
     {
       "path": "v2/rdte/artifact-integration/return_wire.go",
       "git_blob": "868cd167b4cc4950d40ef19ec742cd2db58e02c8"
     },
     {
+      "path": "v2/rdte/artifact-integration/return_wire_test.go",
+      "git_blob": "35d9f63e5d32e606c36f217fb79ed2175fd32f02"
+    },
+    {
       "path": "v2/rdte/artifact-integration/wire.go",
       "git_blob": "03ffc2d5339ef3ddcae1c82e8e363e65a801702e"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/worker.go",
+      "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
       "path": "v2/rdte/artifact-integration/worker_test.go",
       "git_blob": "b488bc295ee247382430440f1a024d9ca520b061"
     },
     {
-      "path": "v2/rdte/artifact-integration/worker.go",
-      "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
+      "path": "v2/rdte/doe/analyze.py",
+      "git_blob": "859fc88898acfd23e66e203c89e96444ec37e7de"
     },
     {
       "path": "v2/rdte/doe/analyze_continuation.py",
@@ -254,10 +274,6 @@
     {
       "path": "v2/rdte/doe/analyze_next.py",
       "git_blob": "56273e9abe680d41c86704b490da2bf6bca1bf47"
-    },
-    {
-      "path": "v2/rdte/doe/analyze.py",
-      "git_blob": "859fc88898acfd23e66e203c89e96444ec37e7de"
     },
     {
       "path": "v2/rdte/doe/continuation_design.go",
@@ -333,11 +349,11 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "084e6a8813813f89a2fe0732b42c8b2cf8d6e8eb"
+      "git_blob": "7a30bd1a38d8ff86010f417cfebb644b0bc6a784"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
-      "git_blob": "5d3c6438bde5c71803df95769086ca2229884ee9"
+      "git_blob": "9bb34fc8707df30ed52bfa4936c292ccbc9c1e8e"
     },
     {
       "path": "v2/rdte/sqlite-integration/backup_restore_linux_test.go",
@@ -380,8 +396,12 @@
       "git_blob": "1db848184c64cf4746c376f81bfe064d34044012"
     },
     {
+      "path": "v2/rdte/sqlite-integration/media_reservation_test.go",
+      "git_blob": "f666cc79df4b512ffc3b05f767c0557e9bf6ea17"
+    },
+    {
       "path": "v2/rdte/sqlite-integration/migration_test.go",
-      "git_blob": "09381baaf8efd5a848d80c3ade510357ac576fe8"
+      "git_blob": "dae285b2c07924c4f2924cffd6666bf842e1927d"
     },
     {
       "path": "v2/rdte/sqlite-integration/registry_test.go",
@@ -424,7 +444,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. DOE-005 preallocation fixture not canonical journal integration; DOE-006 open-loop writer screen not production adoption. Native E2EE and operational HLIB gates unchanged.",
+  "excluded": "Synthetic qualification only. No private history/control/evidence, real credentials/data, operational deployment or endpoints. Canonical schema-4 media reservation candidate, metadata-only offline migration; no active-state migration, native combined E2EE preallocation, production issuer or queue promotion.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

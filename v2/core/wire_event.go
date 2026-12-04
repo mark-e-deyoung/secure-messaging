@@ -15,7 +15,7 @@ const maxWireEvent=64*1024
 
 func(s *SQLite)PrepareFixtureEncryptedEffect(id,owner string,fence uint64,now time.Time,scope string)(ProviderEffect,error){
  return s.effectMutation(id,owner,fence,now,scope,func(e ProviderEffect,exists bool)(ProviderEffect,error){
-  if exists&&e.WireMode!=WireNativeMatrix{return ProviderEffect{},ErrConflict}
+  if exists&&(e.WireMode!=WireNativeMatrix||e.MediaMode!=""){return ProviderEffect{},ErrConflict}
   e.WireMode=WireNativeMatrix;return e,nil
  })
 }

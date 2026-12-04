@@ -116,7 +116,9 @@ func downloadCiphertext(t *testing.T,u matrixUser,uri string)[]byte{
  if status!=200{t.Fatalf("fixture authenticated download status=%d",status)}
  return raw
 }
-func TestMatrixArtifactDelivery(t *testing.T){
+func TestMatrixArtifactDelivery(t *testing.T){testMatrixArtifactDelivery(t,false)}
+func TestMatrixPreallocatedArtifactDelivery(t *testing.T){testMatrixArtifactDelivery(t,true)}
+func testMatrixArtifactDelivery(t *testing.T,preallocated bool){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable loopback Synapse; separate required job")}
  a,b,c:=loginFixture(t,"sender"),loginFixture(t,"recipient"),loginFixture(t,"outsider")
  var room struct{ID string `json:"room_id"`}
@@ -157,7 +159,8 @@ func TestMatrixArtifactDelivery(t *testing.T){
  w:=newScopedWorker(t,f,"worker-matrix",scope)
  r,err=svc.ApplyWorker(w.Permit,w.command(t,"start","start",1,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,2)
  effectCmd:=w.command(t,"effect","effect",2,2,0)
- intent,err:=svc.PrepareProviderEffect(w.Permit,effectCmd,f.now);must(t,err)
+ var intent core.ProviderEffect
+ if preallocated{intent,err=svc.PreparePreallocatedProviderEffect(w.Permit,effectCmd,f.now)}else{intent,err=svc.PrepareProviderEffect(w.Permit,effectCmd,f.now)};must(t,err)
  // Inject committed revocation before the non-idempotent provider effect.
  // Independently verify that the old preflight cannot reserve or upload.
  oldGuard,err:=verifier.Authorize(one,[]string{"grant:"+w.Permit.Body.ID},clock);must(t,err)
@@ -166,9 +169,11 @@ func TestMatrixArtifactDelivery(t *testing.T){
  registry.Epoch=2;registry.Revoked=[]string{"grant:"+w.Permit.Body.ID}
  two:=signedRegistry()
  if err=verifier.Observe(two,[]string{"grant:"+w.Permit.Body.ID},f.now);err!=policy.ErrRegistryDenied{t.Fatalf("expected committed revocation denial %v",err)}
- if _,err=oldStore.ReserveFixtureUpload(id,owner,2,f.now,scope);err!=core.ErrTrustRollback{t.Fatalf("stale provider reservation %v",err)}
+ if preallocated{_,err=oldStore.ReserveFixtureAllocation(id,owner,2,f.now,scope)}else{_,err=oldStore.ReserveFixtureUpload(id,owner,2,f.now,scope)}
+ if err!=core.ErrTrustRollback{t.Fatalf("stale provider reservation %v",err)}
  svc.Registry=&RegistryGate{Verifier:verifier,Snapshot:two,Clock:clock}
- if _,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);err!=policy.ErrRegistryDenied{t.Fatalf("revoked worker reservation %v",err)}
+ if preallocated{_,err=svc.ReserveProviderAllocation(w.Permit,effectCmd,f.now)}else{_,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now)}
+ if err!=policy.ErrRegistryDenied{t.Fatalf("revoked worker reservation %v",err)}
  still,ok,err:=store.ReadFixtureEffect(id);must(t,err)
  if !ok||still!=intent||still.Stage!=core.EffectIntent{t.Fatal("revocation changed provider journal")}
  // Reclaim with an unrevoked permit after the original logical lease expires.
@@ -176,15 +181,56 @@ func TestMatrixArtifactDelivery(t *testing.T){
  w=newScopedWorker(t,f,"worker-matrix-recovery",scope)
  r,err=svc.ApplyWorker(w.Permit,w.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
  effectCmd=w.command(t,"effect-recovered","effect",3,3,0)
- reserved,stored,err:=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
+ var reserved core.ProviderEffect
+ var stored []byte
+ var uri string
+ if preallocated{
+  unknown,err:=svc.ReserveProviderAllocation(w.Permit,effectCmd,f.now);must(t,err)
+  if unknown.Stage!=core.EffectAllocationUnknown||unknown.ID!=intent.ID{t.Fatal("allocation intent mismatch")}
+  // Reopen with unknown create outcome. Without a trusted response there is
+  // no second allocation and no release through the reservation API.
+  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+  if _,err=svc.ReserveProviderAllocation(w.Permit,effectCmd,f.now);err!=core.ErrAmbiguous{t.Fatalf("unknown create retry %v",err)}
+  if _,p,err:=svc.RecoverPreallocatedProviderUpload(w.Permit,effectCmd,f.now);err==nil||p!=nil{t.Fatal("unknown allocation released payload")}
+  // Fixture orchestrator retains the original dispatch authorization; the
+  // actual create is observed with the authenticated sender session. This
+  // models one in-flight request, not permission to reissue an unknown one.
+  must(t,exactMembers(room.ID,a,b))
+  var allocation struct{URI string `json:"content_uri"`;Expires int64 `json:"unused_expires_at"`}
+  matrixJSON(t,"POST","/_matrix/media/v1/create",a.Token,map[string]any{},&allocation)
+  uri=allocation.URI
+  parsed,err:=url.Parse(uri);must(t,err)
+  mediaID:=strings.TrimPrefix(parsed.Path,"/")
+  if parsed.Scheme!="mxc"||parsed.Host!=matrixServer||parsed.User!=nil||parsed.RawQuery!=""||parsed.Fragment!=""||mediaID==""||strings.Contains(mediaID,"/"){t.Fatal("outside allocated scope")}
+  uploadPath:="/_matrix/media/v3/upload/"+url.PathEscape(matrixServer)+"/"+url.PathEscape(mediaID)
+  attestation:=observerProof(t,f,unknown,uri,"","allocation_verified",f.now)
+  attestation.Body.AllocationExpiresMS=allocation.Expires
+  attestation.Signature,err=sign(f.observer,"provider-observation",attestation.Body);must(t,err)
+  reserved,err=svc.RecordProviderAllocation(w.Permit,effectCmd,attestation,f.now);must(t,err)
+  status,_,err:=matrixCall("PUT",uploadPath,c.Token,"application/octet-stream",[]byte("synthetic wrong-account attempt"));must(t,err)
+  if status!=403{t.Fatalf("wrong allocation account status %d",status)}
+  exact,p,err:=svc.RecoverPreallocatedProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
+  if exact!=reserved{t.Fatal("reservation changed")};stored=p
+  must(t,exactMembers(room.ID,a,b))
+  status,_,err=matrixCall("PUT",uploadPath,a.Token,"application/octet-stream",stored);must(t,err)
+  if status!=200{t.Fatalf("initial same-address upload %d",status)}
+  // Lost upload result: recover the committed address and exact bytes from
+  // the existing protected effect journal, not a second reservation store.
+  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+  recovered,p,err:=svc.RecoverPreallocatedProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
+  if recovered!=reserved||!bytes.Equal(p,stored){t.Fatal("recovered allocation changed")}
+  must(t,exactMembers(room.ID,a,b))
+  status,response,err:=matrixCall("PUT",uploadPath,a.Token,"application/octet-stream",p);must(t,err)
+  var apiError struct{Code string `json:"errcode"`};must(t,json.Unmarshal(response,&apiError))
+  if status!=409||apiError.Code!="M_CANNOT_OVERWRITE_MEDIA"{t.Fatalf("same-address replay %d",status)}
+ }else{
+  reserved,stored,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);must(t,err)
+  must(t,exactMembers(room.ID,a,b))
+  uri=uploadCiphertext(t,a,stored)
+  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
+  if _,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);err!=core.ErrAmbiguous{t.Fatalf("ambiguous upload retry: %v",err)}
+ }
  if intent.ID!=reserved.ID{t.Fatal("effect identity changed")}
- // Recheck exact membership immediately before the external effect.
- must(t,exactMembers(room.ID,a,b))
- uri:=uploadCiphertext(t,a,stored)
- // Model a lost upload completion record: reopen before recording the URI.
- // The recovered worker cannot blindly allocate another media object.
- must(t,db.Close());db,store=openStore(t,path);svc.Store=store
- if _,_,err=svc.ReserveProviderUpload(w.Permit,effectCmd,f.now);err!=core.ErrAmbiguous{t.Fatalf("ambiguous upload retry: %v",err)}
  downloaded:=downloadCiphertext(t,b,uri)
  if !bytes.Equal(downloaded,stored){t.Fatal("media observation mismatch")}
  mediaProof:=observerProof(t,f,reserved,uri,"","media_verified",f.now)
@@ -228,7 +274,7 @@ func TestMatrixArtifactDelivery(t *testing.T){
   must(t,os.MkdirAll(out,0700))
   report,err:=json.MarshalIndent(map[string]any{
    "qualification":"synthetic Matrix media / custom room events, application-layer age encryption",
-   "room_e2ee":false,"actual_homeserver":true,"authenticated_media":true,"matrix_event_replay":true,
+   "canonical_preallocation":preallocated,"room_e2ee":false,"actual_homeserver":true,"authenticated_media":true,"matrix_event_replay":true,
    "outsider_event_denied":true,"unexpected_member_denied":true,"receipt_signature_verified":true,
    "provider_effect_id":pending.ID,"transaction_trust_required":true,"revoked_worker_denied_before_upload":true,"replacement_worker_reclaimed":true,"registry_epoch":2,"ambiguous_upload_blocked":true,"provider_acceptance_observed":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),
   },"","  ");must(t,err)
