@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.17-rdte",
+  "release": "v0.2.0-alpha.18-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -161,7 +161,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "beb905219fb822a339e5a3dc96a78a444706961d"
+      "git_blob": "f93d749348f6557f404564c6cd123b3a9575c2f3"
     },
     {
       "path": "v2/rdte/artifact-integration/combined.mod",
@@ -173,7 +173,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
-      "git_blob": "e4294c92379abea70fbe73d619b3d6ab16aa8462"
+      "git_blob": "b18b7b2ee9259967811c46693a32b3030c6a0046"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_next_linux_test.go",
@@ -208,6 +208,10 @@
       "git_blob": "7742f3ab5e415469142ecc4ba9fb1e9b55432269"
     },
     {
+      "path": "v2/rdte/artifact-integration/publisher_crash_test.go",
+      "git_blob": "d66de33439f7ca2b1bfd17c13473386fd59d6b7d"
+    },
+    {
       "path": "v2/rdte/artifact-integration/registry_gate_test.go",
       "git_blob": "ecd4af336870d90bb4bb6626d7f7eb1d0c22b02e"
     },
@@ -236,6 +240,10 @@
       "git_blob": "c73057c63611da73ec68dca6ed7f78d2a0c98e61"
     },
     {
+      "path": "v2/rdte/doe/analyze_fault.py",
+      "git_blob": "31050cd971e23186c126a9b049e8742364e36242"
+    },
+    {
       "path": "v2/rdte/doe/analyze_next.py",
       "git_blob": "56273e9abe680d41c86704b490da2bf6bca1bf47"
     },
@@ -246,6 +254,10 @@
     {
       "path": "v2/rdte/doe/design.json",
       "git_blob": "e0239245b6f4c56890b117ba7187fa5f82bb272a"
+    },
+    {
+      "path": "v2/rdte/doe/fault_design.json",
+      "git_blob": "4328d3c0fff8168b5dc05871597d1a0fb43d6cac"
     },
     {
       "path": "v2/rdte/doe/next_design.json",
@@ -301,15 +313,23 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "3783c62b8d1aa28f077d9dfb44426f961c153ef6"
+      "git_blob": "06a32023371050ac3be1814ce5c7d09f0fd17614"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
       "git_blob": "5d3c6438bde5c71803df95769086ca2229884ee9"
     },
     {
+      "path": "v2/rdte/sqlite-integration/backup_restore_linux_test.go",
+      "git_blob": "532c0b549c90acc04049cb284ee04ed72a33ddb4"
+    },
+    {
       "path": "v2/rdte/sqlite-integration/bound_test.go",
       "git_blob": "405af8f65af9c80122f2d9bea2b1b98e09586431"
+    },
+    {
+      "path": "v2/rdte/sqlite-integration/doe_fault_linux_test.go",
+      "git_blob": "49e8cf9474a66eafbdef547f4837bb0588cf7fac"
     },
     {
       "path": "v2/rdte/sqlite-integration/doe_next_linux_test.go",
@@ -380,7 +400,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only; no private development history, credentials, operational data or endpoints. Native Matrix combined fixture and separate encrypted SDK pickle custody test use disposable keys and direct pins; no production identity, arbitrary-crash recovery, full database encryption or exactly-once effect claim. SQLite schema 3; explicit offline metadata-only 2-to-3 migration, no active/sealed migration.",
+  "excluded": "Synthetic qualification only; no private development history, credentials, operational data or endpoints. DOE-004 local SQLite fault boundaries, actual disposable Matrix publisher interruption with fixture custody, offline restore with externally supplied current registry snapshot. Not production release, arbitrary full-system power loss, real issuer/custody or exactly-once effect claim.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

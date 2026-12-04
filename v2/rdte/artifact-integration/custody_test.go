@@ -8,6 +8,7 @@ import (
  "crypto/rand"
  "database/sql"
  "encoding/json"
+ "errors"
  "io"
  "net/http"
  "net/url"
@@ -91,6 +92,7 @@ func TestCryptoRecoveryChild(t *testing.T){
  if decoded.Type.Type!=event.EventMessage.Type||decoded.Content.AsMessage().Body!=custodySecond||decoded.Sender!=sender.UserID||
   decoded.RoomID!=input.Room||!tr.WasEncrypted||tr.ForwardedKeys||tr.TrustState!=id.TrustStateVerified||tr.TrustSource==nil||
   tr.TrustSource.SigningKey!=sender.SigningKey||tr.TrustSource.IdentityKey!=sender.IdentityKey||tr.TrustSource.DeviceID!=sender.DeviceID{t.Fatal("restored plaintext or device trust mismatch")}
+ if os.Getenv("SM_CRYPTO_RECOVERY_INTERRUPT")=="1"{os.Exit(73)}
  mf.Must(t,mf.CheckRoom(ctx,endpoint,input.Room,input.Pins),"recovered room pins")
  rid:=mf.Send(t,ctx,endpoint,input.Room,input.Pins,custodyReply,"fixture-custody-reply")
  mf.Must(t,endpoint.Machine.FlushStore(ctx),"recovered crypto flush")
@@ -126,13 +128,26 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  must(t,wrongDB.Close())
  input:=custodyTransfer{Path:path,Result:filepath.Join(dir,"child-result"),User:b.Client.UserID,Device:b.Client.DeviceID,AccessToken:b.Client.AccessToken,PickleKey:key,Pins:pins,Room:room,Event:second}
  handoff,err:=json.Marshal(input);must(t,err)
- command:=exec.CommandContext(ctx,os.Args[0],"-test.run=^TestCryptoRecoveryChild$","-test.v","-test.timeout=60s")
- command.Stdin=bytes.NewReader(handoff)
- for _,v:=range os.Environ(){if !strings.HasPrefix(v,"SM_MATRIX_")&&!strings.HasPrefix(v,"SM_CRYPTO_RECOVERY_CHILD=")&&!strings.HasPrefix(v,"SM_ARTIFACT_OUT="){command.Env=append(command.Env,v)}}
- command.Env=append(command.Env,"SM_CRYPTO_RECOVERY_CHILD=1")
- output,err:=command.CombinedOutput()
- // Do not publish arbitrary child SDK diagnostics or secret-bearing data.
- if err!=nil{t.Fatalf("fresh crypto process failed: %T; test output bytes=%d",err,len(output))}
+ // First independent restored process authenticates and decrypts the
+ // persisted event, then exits before reply, explicit flush or close.
+ // A second process must recover the same account/session and replay
+ // the exact event without requesting new keys.
+ runChild:=func(interrupt bool){
+  t.Helper()
+  command:=exec.CommandContext(ctx,os.Args[0],"-test.run=^TestCryptoRecoveryChild$","-test.v","-test.timeout=60s")
+  command.Stdin=bytes.NewReader(handoff)
+  for _,v:=range os.Environ(){if !strings.HasPrefix(v,"SM_MATRIX_")&&!strings.HasPrefix(v,"SM_CRYPTO_RECOVERY_CHILD=")&&!strings.HasPrefix(v,"SM_CRYPTO_RECOVERY_INTERRUPT=")&&!strings.HasPrefix(v,"SM_ARTIFACT_OUT="){command.Env=append(command.Env,v)}}
+  command.Env=append(command.Env,"SM_CRYPTO_RECOVERY_CHILD=1")
+  if interrupt{command.Env=append(command.Env,"SM_CRYPTO_RECOVERY_INTERRUPT=1")}
+  output,err:=command.CombinedOutput()
+  if interrupt{
+   var exit *exec.ExitError
+   if !errors.As(err,&exit)||exit.ExitCode()!=73{t.Fatalf("crypto interruption did not reach decrypt boundary: %T; output bytes=%d",err,len(output))}
+  }else if err!=nil{t.Fatalf("fresh crypto process failed: %T; test output bytes=%d",err,len(output))}
+ }
+ runChild(true)
+ if _,err=os.Stat(input.Result);!os.IsNotExist(err){t.Fatal("interrupted crypto process published a reply")}
+ runChild(false)
  rid,err:=os.ReadFile(input.Result);must(t,err)
  mf.DecryptVerified(t,ctx,a,room,mf.GetEncrypted(t,ctx,a,room,id.EventID(rid),pins[1].UserID,custodyReply),pins[1],custodyReply)
  // Only test the actual secret marker absence, not general metadata
@@ -144,8 +159,8 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  }
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic native SDK crypto custody","separate_process":true,"same_device_keys":true,"persisted_inbound_session":true,"decrypt_before_sync":true,"encrypted_reply_verified":true,"wrong_pickle_key_denied":true,"graceful_handoff":true,"whole_database_encrypted":false,"production_key_custody":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic native SDK crypto custody","separate_process":true,"same_device_keys":true,"persisted_inbound_session":true,"decrypt_before_sync":true,"encrypted_reply_verified":true,"wrong_pickle_key_denied":true,"graceful_handoff":true,"abrupt_decrypt_process_exit":true,"second_process_recovered_same_event":true,"whole_database_encrypted":false,"production_key_custody":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-custody-summary.json"),report,0600))
  }
- t.Log("actual native Matrix SQL crypto account/session recovery in a fresh process, decrypt before sync, verified encrypted reply and wrong-key denial PASS")
+ t.Log("actual native Matrix SQL crypto custody recovery after abrupt decrypt process exit, second fresh process decrypt before sync, verified encrypted reply and wrong-key denial PASS")
 }

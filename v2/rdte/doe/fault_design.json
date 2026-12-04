@@ -1,0 +1,44 @@
+{
+  "version": "sm-doe-004-v1",
+  "seed": 261204,
+  "blocks": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "factors": {
+    "phase": [
+      "forward_stage",
+      "provider_accept",
+      "return_ack"
+    ],
+    "interruption": [
+      "inside_transaction",
+      "after_commit"
+    ],
+    "epoch": [
+      "same",
+      "advanced"
+    ]
+  },
+  "fixed": {
+    "runner": "ubuntu-latest",
+    "go": "go1.27.4",
+    "gomaxprocs": 2,
+    "sqlite": "WAL/FULL/immediate",
+    "payload": "opaque synthetic fixture bytes",
+    "clock": "fixed logical 1000 seconds",
+    "external_effect": "none; storage fault oracle only"
+  },
+  "responses": [
+    "child_exit_code",
+    "recovery_wall_ns",
+    "child_wall_ns",
+    "atomic_prestate_or_poststate",
+    "exact_replay",
+    "stale_epoch_denial_when_advanced",
+    "integrity"
+  ],
+  "acceptance": "48/48 cells; exact exit 73 inside transaction or 74 after commit; zero partial states, stale guard acceptance, replay divergence or integrity failure. Timing descriptive only; four runner blocks, not production recovery SLO or rare-failure estimate."
+}

@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.17'
+      - 'release/rdte-v0.2.0-alpha.18'
   workflow_dispatch:
 permissions:
   contents: read
@@ -169,7 +169,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [combined, custody]
+        scenario: [combined, custody, crash]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     defaults:
@@ -215,5 +215,73 @@ jobs:
         with:
           name: matrix-${{ matrix.scenario }}-qualification
           path: v2/out/matrix-${{ matrix.scenario }}/
+          retention-days: 7
+          if-no-files-found: error
+  doe-fault:
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: v2/rdte/sqlite-integration
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      SM_DOE004_BLOCK: ${{ matrix.block }}
+      SM_DOE004_OUT: ${{ github.workspace }}/v2/out/fault-${{ matrix.block }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify source and exact SQLite lock
+        run: |
+          python ../../../.github/scripts/check-release.py
+          test "$(go env GOVERSION)" = go1.27.4
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+      - name: Execute randomized process-exit factorial block
+        run: go test -mod=readonly -v -count=1 -timeout=180s -run '^TestDOE004FaultBoundaries$' .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe004-block-${{ matrix.block }}
+          path: ${{ env.SM_DOE004_OUT }}/fault-trials.json
+          retention-days: 7
+          if-no-files-found: error
+  doe-fault-analysis:
+    if: always()
+    needs: [doe-fault]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: doe004-block-*
+          path: fault-input
+      - name: Validate every preregistered fault cell
+        run: |
+          python .github/scripts/check-release.py
+          python v2/rdte/doe/analyze_fault.py --input fault-input --output fault-analysis --source "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: doe004-analysis
+          path: fault-analysis/
           retention-days: 7
           if-no-files-found: error

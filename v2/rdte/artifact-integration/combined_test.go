@@ -6,6 +6,7 @@ import (
  "bytes"
  "context"
  "crypto/ed25519"
+ "crypto/rand"
  "encoding/json"
  "net/url"
  "os"
@@ -30,11 +31,23 @@ func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
  if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
  return result.EventID
 }
-func TestCombinedNativeArtifactDelivery(t *testing.T){
+func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false)}
+func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true)}
+func combinedNativeArtifactDelivery(t *testing.T,crash bool){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
- a,b,room,pins:=mf.OpenPair(t,ctx)
+ slots:=map[string]*publisherCustody{}
+ a,b,room,pins:=mf.OpenPairWith(t,ctx,func(t *testing.T,ctx context.Context,user,device string)*mf.Endpoint{
+  if !crash{return mf.Login(t,ctx,user,device)}
+  key:=make([]byte,32);_,err:=rand.Read(key);must(t,err)
+  cli:=mf.LoginClient(t,ctx,user,device)
+  slot:=&publisherCustody{Path:filepath.Join(t.TempDir(),"crypto.sqlite"),Key:key}
+  db,store:=openCryptoFixture(t,ctx,slot.Path,cli.DeviceID,key);slot.DB=db
+  slots[user]=slot
+  t.Cleanup(func(){if slot.DB!=nil{slot.DB.Close()}})
+  return mf.Attach(t,ctx,cli,store,true)
+ })
  ap,bp:=pins[0],pins[1]
  au:=matrixUser{string(a.Client.UserID),a.Client.AccessToken,string(a.Client.DeviceID)}
  bu:=matrixUser{string(b.Client.UserID),b.Client.AccessToken,string(b.Client.DeviceID)}
@@ -84,7 +97,15 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  pending,wire,err:=svc.RecoverEncryptedProviderPublish(w.Permit,effect,f.now);must(t,err)
  if pending!=staged||!bytes.Equal(wire,proposed){t.Fatal("staged bytes changed")}
  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"publish trust")
- eid:=publishStaged(t,au,room.String(),pending.ID,wire)
+ var eid,forwardWitness string
+ if crash{
+  // Close the parent owners; the disposable publishing process reopens
+  // both the application journal and encrypted SDK account/session store.
+  must(t,db.Close())
+  forwardWitness=interruptPublisher(t,ctx,slots["sender"],a,publisherInput{Mode:"forward",AppPath:path,Trust:f.trust,Registry:one,RegistryID:verifier.Registry,Issuer:pub,Now:f.now,Room:room,Pins:pins,Permit:w.Permit,Command:effect,Message:msg,ExpectedTxn:pending.ID,ExpectedWire:pending.WireSHA256})
+  a=resumePublisher(t,ctx,slots["sender"],au,pins[0])
+  db,store=openStore(t,path);svc.Store=store
+ }else{eid=publishStaged(t,au,room.String(),pending.ID,wire)}
  // Commit revocation after external send and before local acceptance.
  // The former worker cannot recover or publish again.
  snapshot.Epoch=2;snapshot.Revoked=[]string{"grant:"+w.Permit.Body.ID}
@@ -100,7 +121,13 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  recovered,replayWire,err:=svc.RecoverEncryptedProviderPublish(replacement.Permit,effect,f.now);must(t,err)
  if recovered!=staged||!bytes.Equal(replayWire,proposed){t.Fatal("recovered ciphertext mismatch")}
  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"replay trust")
- if replay:=publishStaged(t,au,room.String(),recovered.ID,replayWire);replay!=eid{t.Fatal("provider event replay changed ID")}
+ replay:=publishStaged(t,au,room.String(),recovered.ID,replayWire)
+ if crash{
+  // Independent test witness is consulted only after recovering the
+  // transaction by stable ID; not an input to delivery recovery.
+  observed,err:=os.ReadFile(forwardWitness);must(t,err)
+  if replay!=string(observed){t.Fatal("forward replay differs from interrupted remote result")};eid=replay
+ }else if replay!=eid{t.Fatal("provider event replay changed ID")}
  // Recipient observes the actual native encrypted event. Server JSON order
  // may differ: compare complete decoded content, including ciphertext, and
  // bind the digest of the exact staged outbound bytes in the verifier proof.
@@ -136,12 +163,22 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  readyReturn,returnWire,err:=svc.RecoverNativeReturn(msg,returnScope,4,f.now);must(t,err)
  if readyReturn!=stageReturn||!bytes.Equal(returnWire,receiptWire){t.Fatal("return bytes changed")}
  mf.Must(t,mf.CheckRoom(ctx,b,room,pins),"return publish trust")
- rid:=publishStaged(t,bu,room.String(),readyReturn.TxnID,returnWire)
+ var rid,returnWitness string
+ if crash{
+  must(t,db.Close())
+  returnWitness=interruptPublisher(t,ctx,slots["recipient"],b,publisherInput{Mode:"return",AppPath:path,Trust:f.trust,Registry:two,RegistryID:verifier.Registry,Issuer:pub,Now:f.now,Room:room,Pins:pins,Message:msg,ReturnScope:returnScope,Version:4,ExpectedTxn:readyReturn.TxnID,ExpectedWire:readyReturn.WireSHA256})
+  b=resumePublisher(t,ctx,slots["recipient"],bu,pins[1])
+  db,store=openStore(t,path);svc.Store=store
+ }else{rid=publishStaged(t,bu,room.String(),readyReturn.TxnID,returnWire)}
  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
  readyAgain,replayedReturn,err:=svc.RecoverNativeReturn(msg,returnScope,4,f.now);must(t,err)
  if readyAgain!=stageReturn||!bytes.Equal(replayedReturn,receiptWire){t.Fatal("return replay bytes changed")}
  mf.Must(t,mf.CheckRoom(ctx,b,room,pins),"return replay trust")
- if replay:=publishStaged(t,bu,room.String(),readyAgain.TxnID,replayedReturn);replay!=rid{t.Fatal("return transaction changed event")}
+ returnReplay:=publishStaged(t,bu,room.String(),readyAgain.TxnID,replayedReturn)
+ if crash{
+  observed,err:=os.ReadFile(returnWitness);must(t,err)
+  if returnReplay!=string(observed){t.Fatal("return replay differs from interrupted remote result")};rid=returnReplay
+ }else if returnReplay!=rid{t.Fatal("return transaction changed event")}
  remoteAck:=receiveEvent(t,au,room.String(),rid,"m.room.encrypted",bu.ID)
  var expectedAck,actualAck map[string]any
  must(t,json.Unmarshal(replayedReturn,&expectedAck));must(t,json.Unmarshal(remoteAck.Content,&actualAck))
@@ -167,10 +204,10 @@ func TestCombinedNativeArtifactDelivery(t *testing.T){
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"whole_database_encrypted":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
  }
- t.Log("actual guarded native Matrix E2EE + age artifact, durable exact wire replay, revoked worker reclaim and encrypted verified receipt PASS")
+ if crash{t.Log("actual forward and reverse publisher abrupt process exits after remote acceptance, fresh custody and application reopen, exact replay and verified completion PASS")}else{t.Log("actual guarded native Matrix E2EE + age artifact, durable exact wire replay, revoked worker reclaim and encrypted verified receipt PASS")}
 }
