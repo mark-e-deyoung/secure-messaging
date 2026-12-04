@@ -70,10 +70,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def run_one(classes, case, raw):
+def run_one(client, case, raw):
     start = time.monotonic()
     try:
-        p = subprocess.run(['java', '-cp', str(classes), 'FixtureClient'], input=raw,
+        p = subprocess.run(client, input=raw,
                            capture_output=True, timeout=14, check=False)
         return {'case': case, 'exit': p.returncode, 'elapsed': time.monotonic() - start,
                 'stdout': p.stdout, 'timeout': False}
@@ -82,7 +82,7 @@ def run_one(classes, case, raw):
                 'stdout': e.stdout or b'', 'timeout': True}
 
 
-def suite(classes, candidate):
+def suite(client, candidate):
     cases = [('normal', b'normal'), ('limit', b'limit'), ('fixed-over', b'fixed-over'),
              ('chunked-over', b'chunked-over'), ('bad-utf8', b'bad-utf8'),
              ('truncated', b'truncated'), ('redirect', b'redirect'),
@@ -93,7 +93,7 @@ def suite(classes, candidate):
     with LOCK:
         HITS.clear()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        rows = list(pool.map(lambda c: run_one(classes, *c), cases))
+        rows = list(pool.map(lambda c: run_one(client, *c), cases))
     with LOCK:
         hits = list(HITS)
     observed = {r['case']: r for r in rows}
@@ -124,15 +124,22 @@ def suite(classes, candidate):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('classes', type=Path)
+    cli.add_argument('classes', type=Path, nargs='?')
+    cli.add_argument('--dotnet-dll', type=Path)
     cli.add_argument('--baseline', action='store_true')
     args = cli.parse_args()
+    if (args.classes is None) == (args.dotnet_dll is None):
+        cli.error('specify Java classes or --dotnet-dll, not both')
+    if args.baseline and args.dotnet_dll:
+        cli.error('baseline oracle is specific to the original Java client')
+    client = (['java', '-cp', str(args.classes.resolve()), 'FixtureClient']
+              if args.classes else ['dotnet', str(args.dotnet_dll.resolve())])
     server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        result = suite(args.classes.resolve(), not args.baseline)
+        result = suite(client, not args.baseline)
         print(json.dumps({'profile': 'baseline' if args.baseline else 'candidate',
                           'cases': result}, ensure_ascii=False))
     finally:

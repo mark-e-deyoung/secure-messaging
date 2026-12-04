@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.28-rdte",
+  "release": "v0.2.0-alpha.29-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -13,7 +13,7 @@
     },
     {
       "path": "v2/clients/dotnet/Program.cs",
-      "git_blob": "b7018e8a59103b7b2bb39549b69e117268f9815f"
+      "git_blob": "0efb7591686f7982f5c1f9ccc9bf5f706623972c"
     },
     {
       "path": "v2/clients/dotnet/global.json",
@@ -348,12 +348,12 @@
       "git_blob": "395b612e81106f9a163c1b71ac08051dea690430"
     },
     {
-      "path": "v2/rdte/dotnet_boundary_probe.py",
-      "git_blob": "1d0ee7e918796e33e67dedefa3091fd592f37895"
-    },
-    {
       "path": "v2/rdte/install_temurin.py",
       "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
+    },
+    {
+      "path": "v2/rdte/install_temurin21.py",
+      "git_blob": "3ac947fff03e14053880e7f73c90bdbd20a5d8f8"
     },
     {
       "path": "v2/rdte/interop_probe.py",
@@ -361,7 +361,7 @@
     },
     {
       "path": "v2/rdte/java_boundary_probe.py",
-      "git_blob": "3790402beff67dfcdd607eb30623e54fee6d41f8"
+      "git_blob": "209358e8f43a6f2f3aad450949a813c96c0fcaa8"
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/fixture/fixture.go",
@@ -410,6 +410,10 @@
     {
       "path": "v2/rdte/run_matrix_fixture.py",
       "git_blob": "c0cc4f57a15806af1e096e34bd8497ac28972e86"
+    },
+    {
+      "path": "v2/rdte/sdk_interop_probe.py",
+      "git_blob": "63b6aec6519b1f9bd17ac9af478513280d42006c"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -516,7 +520,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Authenticated confidential artifact ingress with synthetic fixture CA and trusted resolver, candidate stricter profile floor, SDK framing. No production HLIB authority, autonomous dispatch/restart, whole DB encryption, active migration API or ESE delivery parity.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Targeted converged SDK and patched JDK runtime qualification. No production SDK/HLIB authority or delivery claims.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
