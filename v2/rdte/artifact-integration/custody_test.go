@@ -16,6 +16,7 @@ import (
  "os/exec"
  "path/filepath"
  "strings"
+ "sync"
  "testing"
  "time"
 
@@ -31,18 +32,37 @@ import (
 // Separate fixture key per device. The owner supplies it outside SQLite.
 // The SDK encrypts pickled account and session objects, not all metadata.
 // No real credential or key is written to the evidence archive.
-func openCryptoFixture(t *testing.T,ctx context.Context,path string,device id.DeviceID,key []byte)(*sql.DB,*crypto.SQLCryptoStore){
+type cryptoFixtureDB struct{
+ *sql.DB
+ custody *os.File
+ once sync.Once
+ closeErr error
+}
+func(d *cryptoFixtureDB)Close()error{
+ d.once.Do(func(){
+  d.closeErr=d.DB.Close()
+  if d.closeErr==nil{d.closeErr=d.custody.Close()}
+ })
+ return d.closeErr
+}
+
+func openCryptoFixture(t *testing.T,ctx context.Context,path string,device id.DeviceID,key []byte)(*cryptoFixtureDB,*crypto.SQLCryptoStore){
  t.Helper()
  if len(key)!=32{t.Fatal("invalid fixture custody key")}
- file,err:=os.OpenFile(path,os.O_CREATE|os.O_RDWR,0600);must(t,err);must(t,file.Close())
+ owner,err:=acquireNativeCryptoCustody(path);must(t,err)
+ opened:=false
+ defer func(){if !opened{_ = owner.Close()}}()
  u:=url.URL{Scheme:"file",Path:filepath.ToSlash(path)}
  q:=u.Query();q.Set("_busy_timeout","15000");q.Set("_journal_mode","WAL");q.Set("_synchronous","FULL");q.Set("_txlock","immediate");q.Set("_foreign_keys","on");u.RawQuery=q.Encode()
  raw,err:=sql.Open("sqlite3",u.String());must(t,err)
  raw.SetMaxOpenConns(1)
+ owned:=&cryptoFixtureDB{DB:raw,custody:owner}
+ opened=true
+ t.Cleanup(func(){_ = owned.Close()})
  db,err:=dbutil.NewWithDB(raw,"sqlite3");must(t,err)
  store:=crypto.NewSQLCryptoStore(db,nil,"fixture-recipient",device,append([]byte(nil),key...))
  must(t,store.DB.Upgrade(ctx))
- return raw,store
+ return owned,store
 }
 type custodyTransfer struct{
  Path string
@@ -104,7 +124,7 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
  dir:=t.TempDir();path:=filepath.Join(dir,"recipient-crypto.sqlite")
  key:=make([]byte,32);_,err:=rand.Read(key);must(t,err)
- var db *sql.DB
+ var db *cryptoFixtureDB
  var store *crypto.SQLCryptoStore
  a,b,room,pins:=mf.OpenPairWith(t,ctx,func(t *testing.T,ctx context.Context,user,device string)*mf.Endpoint{
   if user=="sender"{return mf.Login(t,ctx,user,device)}

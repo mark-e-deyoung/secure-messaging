@@ -5,7 +5,6 @@ package artifactintegration
 import (
  "bytes"
  "context"
- "database/sql"
  "encoding/json"
  "errors"
  "io"
@@ -23,7 +22,7 @@ import (
  "maunium.net/go/mautrix/id"
  mf "secure-messaging-matrix-e2ee-rdte/fixture"
 )
-type publisherCustody struct{Path string;Key []byte;DB *sql.DB}
+type publisherCustody struct{Path string;Key []byte;DB *cryptoFixtureDB}
 type publisherInput struct{
  Mode string
  AppPath string

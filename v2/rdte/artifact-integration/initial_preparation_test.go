@@ -9,12 +9,16 @@ import (
  "errors"
  "io"
  "os"
+ "os/exec"
  "path/filepath"
+ "strings"
+ "syscall"
  "testing"
  "time"
 
  "github.com/mark-e-deyoung/secure-messaging/v2/core"
  "github.com/mark-e-deyoung/secure-messaging/v2/policy"
+ "maunium.net/go/mautrix/crypto"
  mf "secure-messaging-matrix-e2ee-rdte/fixture"
 )
 
@@ -47,6 +51,13 @@ func TestInitialPreparationChild(t *testing.T){
   os.Exit(73)
  }
  if plan.Claimed{t.Fatal("initial lease was not resumed")}
+ if in.Mode=="contend"{
+  if plan.Effect.Stage!=core.EffectMediaReady{t.Fatal("contender did not derive same live media-ready plan")}
+  owner,err:=acquireNativeCryptoCustody(in.CryptoPath)
+  if owner!=nil{_ = owner.Close()}
+  if !errors.Is(err,ErrCryptoCustodyBusy){t.Fatal("same-permit contender did not observe exclusive custody")}
+  os.Exit(78)
+ }
  ctx,cancel:=context.WithTimeout(context.Background(),35*time.Second);defer cancel()
  slot:=&publisherCustody{Path:in.CryptoPath,Key:in.PickleKey}
  endpoint:=resumePublisher(t,ctx,slot,in.User,ap)
@@ -73,7 +84,7 @@ func TestInitialPreparationChild(t *testing.T){
    if failure.Code!="M_CANNOT_OVERWRITE_MEDIA"{t.Fatal("unexpected upload conflict")}
   }else if status!=200{t.Fatalf("unexpected upload status %d",status)}
   result.UploadStatus=status
- case "stage":
+ case "stage","stage-holder":
   if plan.Effect.Stage!=core.EffectMediaReady{t.Fatal("unexpected staging state")}
   e:=plan.Effect
   content,err:=canonical(struct{Message,URI,PacketSHA256,EffectID string}{e.Message,e.Media,e.PacketSHA256,e.ID});must(t,err)
@@ -81,6 +92,16 @@ func TestInitialPreparationChild(t *testing.T){
   // Persist the advanced native session before committing a publishable
   // ciphertext. An interruption before stage can waste an index, not reuse it.
   mf.Must(t,endpoint.Machine.FlushStore(ctx),"persist staging session")
+  if in.Mode=="stage-holder"{
+   witness:=nativeStageWitness(t,wire)
+   raw,err:=canonical(witness);must(t,err)
+   must(t,os.WriteFile(in.Result+".pending",raw,0600))
+   must(t,os.Rename(in.Result+".pending",in.Result))
+   // The independent parent kills this real process while it still
+   // holds the native DB inode lock. No publication or journal commit.
+   time.Sleep(20*time.Second)
+   t.Fatal("custody holder was not terminated")
+  }
   staged,err:=svc.StageEncryptedProviderPublish(in.Permit,cmd,wire,in.Now);must(t,err)
   if staged.Stage!=core.EffectPublishPending||staged.WireSHA256!=digest(wire){t.Fatal("stage not durable")}
   os.Exit(76)
@@ -105,11 +126,57 @@ func initialChild(t *testing.T,ctx context.Context,in publicationInput,mode stri
  return out
 }
 
+type stageCustodyWitness struct{
+ SessionHash string
+ Index uint
+ WireSHA string
+}
+func nativeStageWitness(t *testing.T,wire []byte)stageCustodyWitness{
+ t.Helper()
+ var event struct{Session string `json:"session_id"`;Cipher string `json:"ciphertext"`}
+ must(t,json.Unmarshal(wire,&event))
+ if event.Session==""||event.Cipher==""{t.Fatal("missing native session or ciphertext")}
+ index,err:=crypto.ParseMegolmMessageIndex([]byte(event.Cipher));must(t,err)
+ return stageCustodyWitness{digest([]byte(event.Session)),index,digest(wire)}
+}
+func competeNativeCustody(t *testing.T,ctx context.Context,in publicationInput)stageCustodyWitness{
+ t.Helper()
+ in.Mode="stage-holder";in.Result=filepath.Join(t.TempDir(),"abandoned-index.json")
+ raw,err:=canonical(in);must(t,err)
+ child:=exec.CommandContext(ctx,os.Args[0],"-test.run=^TestInitialPreparationChild$","-test.timeout=40s")
+ child.Stdin=bytes.NewReader(raw);child.Stdout=io.Discard;child.Stderr=io.Discard
+ for _,v:=range os.Environ(){if !strings.HasPrefix(v,"SM_MATRIX_")&&!strings.HasPrefix(v,"SM_ROLE_CHILD=")&&!strings.HasPrefix(v,"SM_ARTIFACT_OUT="){child.Env=append(child.Env,v)}}
+ child.Env=append(child.Env,"SM_ROLE_CHILD=initial-preparation")
+ must(t,child.Start())
+ done:=make(chan error,1);go func(){done<-child.Wait()}()
+ waited:=false
+ defer func(){if !waited{_ = child.Process.Kill();<-done}}()
+ until:=time.Now().Add(10*time.Second)
+ for {
+  if _,err:=os.Stat(in.Result);err==nil{break}else if !os.IsNotExist(err){t.Fatal("invalid custody witness")}
+  select{case <-done:waited=true;t.Fatal("holder exited before ready");default:}
+  if time.Now().After(until){t.Fatal("holder did not reach persisted index boundary")}
+  time.Sleep(20*time.Millisecond)
+ }
+ initialChild(t,ctx,in,"contend",78)
+ select{case <-done:waited=true;t.Fatal("holder exited before explicit kill");default:}
+ must(t,child.Process.Kill())
+ err=<-done;waited=true
+ var exit *exec.ExitError
+ if !errors.As(err,&exit){t.Fatal("holder did not terminate abruptly")}
+ status,ok:=exit.Sys().(syscall.WaitStatus)
+ if !ok||!status.Signaled()||status.Signal()!=syscall.SIGKILL{t.Fatal("holder termination not SIGKILL")}
+ raw,err=os.ReadFile(in.Result);must(t,err)
+ var witness stageCustodyWitness;must(t,json.Unmarshal(raw,&witness))
+ if !validScope(witness.SessionHash)||!validScope(witness.WireSHA){t.Fatal("invalid abandoned index witness")}
+ return witness
+}
 type initialWorkerOutcome struct{
  Intent,Reserved,Ready,Staged core.ProviderEffect
  Packet,Clear,Wire []byte
+ Abandoned,Committed stageCustodyWitness
 }
-func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte)initialWorkerOutcome{
+func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte,exclusive bool)initialWorkerOutcome{
  t.Helper()
  mf.Must(t,endpoint.Machine.FlushStore(ctx),"persist initial sender custody")
  endpoint.Machine.Destroy()
@@ -154,11 +221,24 @@ func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publis
  if !bytes.Equal(out.Packet,expectedPacket){t.Fatal("recipient media readback mismatch")}
  out.Ready,err=svc.RecordProviderMedia(w.Permit,cmd,observerProof(t,f,current,current.Media,"","media_verified",in.Now),in.Now);must(t,err)
  must(t,db.Close())
+ if exclusive{
+  out.Abandoned=competeNativeCustody(t,ctx,in)
+  db,store=openStore(t,in.AppPath);svc.Store=store
+  held,ok,err:=store.ReadFixtureEffect(record.ID);must(t,err)
+  if !ok||held!=out.Ready{t.Fatal("abandoned encryption changed canonical journal")}
+  var wireRows int;must(t,db.QueryRow("SELECT COUNT(*) FROM sm_wire_events").Scan(&wireRows))
+  if wireRows!=0{t.Fatal("abandoned ciphertext became publishable")}
+  must(t,db.Close())
+ }
  initialChild(t,ctx,in,"stage",76)
  initialChild(t,ctx,in,"hold",77)
  db,store=openStore(t,in.AppPath);svc.Store=store
  out.Staged,out.Wire,err=svc.RecoverEncryptedProviderPublish(w.Permit,cmd,in.Now);must(t,err)
  if out.Staged.ID!=out.Intent.ID||out.Staged.Media!=out.Reserved.Media||out.Staged.WireSHA256!=digest(out.Wire){t.Fatal("staged recovery mismatch")}
+ if exclusive{
+  out.Committed=nativeStageWitness(t,out.Wire)
+  if out.Committed.SessionHash!=out.Abandoned.SessionHash||out.Committed.Index!=out.Abandoned.Index+1||out.Committed.WireSHA==out.Abandoned.WireSHA{t.Fatal("native persisted index did not advance exactly once")}
+ }
  out.Clear,err=canonical(struct{Message,URI,PacketSHA256,EffectID string}{out.Staged.Message,out.Staged.Media,out.Staged.PacketSHA256,out.Staged.ID});must(t,err)
  must(t,db.Close())
  return out

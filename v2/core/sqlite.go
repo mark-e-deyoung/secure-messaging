@@ -197,6 +197,10 @@ func (s *SQLite) apply(key OperationKey,cmd Command,decide func(Record,bool)(Rec
  if _,err=tx.ExecContext(ctx,"INSERT INTO sm_receipts(principal,operation,command,result) VALUES(?,?,?,?)",key.Principal,key.Operation,cb,rb);err!=nil{return Record{},err}
  finalNow,err:=s.checkTrust(ctx,tx);if err!=nil{return Record{},err}
  if leaseDeadline>0&&!finalNow.IsZero()&&finalNow.Unix()>=leaseDeadline{return Record{},ErrLease}
+ if lease!=nil&&lease.Initial!=nil{
+  if finalNow.IsZero(){return Record{},ErrTrustRequired}
+  if err=checkInitialReclaim(ctx,tx,cmd.ID,*lease,finalNow);err!=nil{return Record{},err}
+ }
  if err=tx.Commit();err!=nil{return Record{},err}
  return next,nil
 }

@@ -24,7 +24,7 @@ type WorkerLease struct {
  Fence uint64
  Expires int64
 }
-type leaseInput struct { Request LeaseRequest; Now int64 }
+type leaseInput struct { Request LeaseRequest; Now int64; Initial *ProviderEffect }
 type leasedStore struct{ store *SQLite; cmd Command; input leaseInput; acceptance []byte }
 func(*leasedStore)leaseBound(){}
 func workerAction(action string)bool{
@@ -41,7 +41,36 @@ func(s *SQLite)BindFixtureLease(cmd Command,request LeaseRequest,now time.Time)(
  if claimAction(cmd.Action){
   if request.Fence!=0||request.Until<=now.Unix()||request.Until-now.Unix()>maxLeaseSeconds{return nil,ErrInput}
  }else if request.Fence==0||request.Fence!=cmd.Expected||request.Until!=0{return nil,ErrInput}
- return &leasedStore{store:s,cmd:cmd,input:leaseInput{request,now.Unix()}},nil
+ return &leasedStore{store:s,cmd:cmd,input:leaseInput{Request:request,Now:now.Unix()}},nil
+}
+// BindFixtureInitialReclaim adds exact initial-effect admission to the
+// existing canonical expired-lease transition. Trusted service only.
+// The journal is re-read under the same writer reservation as the claim.
+func(s *SQLite)BindFixtureInitialReclaim(cmd Command,request LeaseRequest,now time.Time,expected ProviderEffect)(Store,error){
+ if s.trust==nil||cmd.Action!="reclaim"||expected.Message!=cmd.ID||!validInitialReclaimEffect(expected,now){return nil,ErrEffect}
+ store,err:=s.BindFixtureLease(cmd,request,now)
+ if err!=nil{return nil,err}
+ bound:=store.(*leasedStore)
+ bound.input.Initial=&expected
+ return bound,nil
+}
+func validInitialReclaimEffect(e ProviderEffect,now time.Time)bool{
+ if !validEffect(e)||e.WireMode!=WireNativeMatrix||e.MediaMode!=MediaMatrixPreallocated{return false}
+ switch e.Stage{
+ case EffectIntent,EffectMediaReady:return true
+ case EffectMediaReserved:return !now.IsZero()&&now.UnixMilli()<e.AllocationExpiresMS
+ default:return false
+ }
+}
+func checkInitialReclaim(ctx context.Context,tx *sql.Tx,id string,in leaseInput,now time.Time)error{
+ if in.Initial==nil{return nil}
+ e,ok,err:=readEffect(ctx,tx,id)
+ if err!=nil{return err}
+ if !ok||e!=*in.Initial||!validInitialReclaimEffect(e,now){return ErrEffect}
+ raw,ok,err:=readBound(ctx,tx,id,BoundSealed)
+ if err!=nil{return err}
+ if !ok||shaHex(raw)!=e.PacketSHA256{return ErrEffect}
+ return nil
 }
 func(l *leasedStore)Read(id string)(Record,bool,error){return l.store.Read(id)}
 func(l *leasedStore)Apply(key OperationKey,cmd Command,decide func(Record,bool)(Record,error))(Record,error){
@@ -77,6 +106,7 @@ func checkLeaseTransition(ctx context.Context,tx *sql.Tx,cmd Command,record Reco
   if ok||(record.State!=Accepted&&record.State!=Deferred){return ErrLease}
  case "reclaim":
   if !ok||record.State!=Sending||l.Fence!=record.Version||in.Now<l.Expires{return ErrLease}
+  if err=checkInitialReclaim(ctx,tx,cmd.ID,in,time.Unix(in.Now,0));err!=nil{return err}
  default:
   if !ok||record.State!=Sending||l.Fence!=record.Version||l.Fence!=req.Fence||l.Owner!=req.Owner||in.Now>=l.Expires{return ErrLease}
  }

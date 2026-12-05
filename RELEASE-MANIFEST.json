@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.33-rdte",
+  "release": "v0.2.0-alpha.34-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -105,7 +105,7 @@
     },
     {
       "path": "v2/core/lease.go",
-      "git_blob": "04409cec79d4bc35357fb605e3d8f09437a0653d"
+      "git_blob": "b3cfd7082106a3179967ad373d27dc9bb1ac6ec6"
     },
     {
       "path": "v2/core/lifecycle_matrix_test.go",
@@ -129,7 +129,7 @@
     },
     {
       "path": "v2/core/sqlite.go",
-      "git_blob": "ac7396f7166ae7345560df436b7b55e51db22476"
+      "git_blob": "ba668ccb3483705d250fe62c6046e09455760f06"
     },
     {
       "path": "v2/core/trust_checkpoint.go",
@@ -201,11 +201,11 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "fe082b0cd1975add580d1eca1c1f3c9698096045"
+      "git_blob": "690453e08cec1ec8c562173a943dc9c4d122b166"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
-      "git_blob": "b18b7b2ee9259967811c46693a32b3030c6a0046"
+      "git_blob": "5ff1ae3e8004d518f6f421dbc517399bbade3c85"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_media_linux_test.go",
@@ -253,7 +253,15 @@
     },
     {
       "path": "v2/rdte/artifact-integration/initial_preparation_test.go",
-      "git_blob": "709ee6bc80b76bd6665b0d534864cb5ba617a428"
+      "git_blob": "4f1109e1cea7bed89abfc0b35eb45d577b4ad30f"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/initial_takeover.go",
+      "git_blob": "02682f2d88c442b056084de52909fa6ee00d2eda"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/initial_takeover_test.go",
+      "git_blob": "637b543b33a272304ef4f2a7dd26c4a3ee9a5bca"
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
@@ -266,6 +274,18 @@
     {
       "path": "v2/rdte/artifact-integration/media_reservation_test.go",
       "git_blob": "4848a4006387f2ca4ec014f2f1a256a0f1f61e36"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/native_custody_linux.go",
+      "git_blob": "3721a0f89bbd43bfefa91b7d699bf3823400caf3"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/native_custody_linux_test.go",
+      "git_blob": "4c5d1a6db4c9c30566bdc4bfb77c0f0002485592"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/native_custody_other.go",
+      "git_blob": "bc4a8013702d4e74423640e2f9f700acf13eb09b"
     },
     {
       "path": "v2/rdte/artifact-integration/prepared_spool.go",
@@ -293,7 +313,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/publisher_crash_test.go",
-      "git_blob": "89b0e1e37e2b7c5c0542143fb32432b9e99ecf49"
+      "git_blob": "7084dcccf0329bee0459442b5353a869805a1f81"
     },
     {
       "path": "v2/rdte/artifact-integration/registry_gate.go",
@@ -441,7 +461,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "3cfcb7ae3f8adb07642f2169d38a86c0bd937e65"
+      "git_blob": "d584f67e817a1d15b6c36222a460690379b04fba"
     },
     {
       "path": "v2/rdte/sdk_interop_probe.py",
@@ -552,7 +572,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Narrow state-derived initial preparation and process interruption; observed allocation response still requires trusted fixture observation. No automatic ambiguous allocation recovery, production authority, autonomous full pipeline or distributed failure guarantee.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Cooperative Linux native crypto inode lock and atomic known-initial-effect reclaim; no distributed, same-UID malicious bypass, DB replacement/rollback or production authority proof.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
