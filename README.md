@@ -1,3 +1,3 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.31
+# Secure Messaging V2 — RDTE v0.2.0-alpha.32
 
-Synthetic targeted SDK corrective qualification. Exact historical Windows CRLF refusal frame versus corrected byte-exact LF output, with original strict oracle retained. Pinned Java25/21 and .NET10 native SDK framing and shared synthetic Go service. Not an authenticated artifact SDK, production release or deployment. No operational data or credentials.
+Synthetic qualification snapshot. State-derived one-shot recovery of already staged native preallocated encrypted publications from the canonical SQLite journal under current signed worker permit and guarded lease. Actual fresh processes refuse revoked permit, recover expired lease, interrupt before and after publication and replay exact transaction. No new allocation, ciphertext regeneration or external-effect atomicity claim. Existing recipient/observer, consumer spool and native transport controls composed; parent test harness and synthetic issuer survive. No operational authority, full autonomous pipeline or production release. Pinned dependencies, isolated fixtures only.

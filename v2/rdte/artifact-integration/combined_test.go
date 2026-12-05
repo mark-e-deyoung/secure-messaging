@@ -8,6 +8,7 @@ import (
  "crypto/ed25519"
  "crypto/rand"
  "encoding/json"
+ "errors"
  "net/url"
  "os"
  "path/filepath"
@@ -32,13 +33,14 @@ func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
  if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
  return result.EventID
 }
-func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false,false,false)}
-func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false,false,false)}
-func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false,false,false)}
-func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,false,false)}
-func TestCombinedAuthenticatedIngress(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,false)}
-func TestCombinedDurableConsumerDispatch(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true)}
-func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,ingress,durable bool){
+func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false,false,false,false)}
+func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false,false,false,false)}
+func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false,false,false,false)}
+func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,false,false,false)}
+func TestCombinedAuthenticatedIngress(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,false,false)}
+func TestCombinedDurableConsumerDispatch(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,false)}
+func TestCombinedPublicationWorkerRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true)}
+func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,ingress,durable,publicationRecovery bool){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
@@ -109,6 +111,11 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
   if _,p,err:=svc.ReserveProviderUpload(w.Permit,effect,f.now);err==nil||p!=nil{t.Fatal("legacy upload bypass")}
   if p,err:=svc.EffectPacket(w.Permit,effect,f.now);err==nil||p!=nil{t.Fatal("generic packet bypass")}
   unknown,err:=svc.ReserveProviderAllocation(w.Permit,effect,f.now);must(t,err)
+  if publicationRecovery{
+   if p,err:=svc.RecoverPendingPublication(w.Permit,w.Key,f.now);!errors.Is(err,ErrPublicationHeld)||len(p.Wire)!=0{t.Fatal("unknown allocation was not held")}
+   current,ok,err:=store.ReadFixtureEffect(msg);must(t,err)
+   if !ok||current!=unknown{t.Fatal("hold altered unknown allocation")}
+  }
   mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"allocation trust")
   var allocation struct{URI string `json:"content_uri"`;Expires int64 `json:"unused_expires_at"`}
   matrixJSON(t,"POST","/_matrix/media/v1/create",au.Token,map[string]any{},&allocation)
@@ -157,6 +164,12 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
  pending,wire,err:=svc.RecoverEncryptedProviderPublish(w.Permit,effect,f.now);must(t,err)
  if pending!=staged||!bytes.Equal(wire,proposed){t.Fatal("staged bytes changed")}
+ if publicationRecovery{
+  contender:=newScopedWorker(t,f,"native-live-contender",scope)
+  if p,err:=svc.RecoverPendingPublication(contender.Permit,contender.Key,f.now);!errors.Is(err,core.ErrLease)||len(p.Wire)!=0{t.Fatal("live lease displaced")}
+  current,ok,err:=store.Read(msg);must(t,err)
+  if !ok||current.State!=core.Sending||current.Version!=2{t.Fatal("competing lease changed state")}
+ }
  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"publish trust")
  var eid,forwardWitness string
  if crash{
@@ -177,12 +190,23 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
  must(t,db.Close());db,store=openStore(t,path);svc.Store=store
  f.now=f.now.Add(60*time.Second)
  replacement:=newScopedWorker(t,f,"native-replacement",scope)
- r,err=svc.ApplyWorker(replacement.Permit,replacement.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
+ var workerResult publicationResult
+ if publicationRecovery{
+  must(t,db.Close())
+  workerResult=independentPublicationRecovery(t,ctx,slots["sender"],a,publicationInput{AppPath:path,Room:room,Pins:pins,Trust:f.trust,Registry:two,RegistryID:verifier.Registry,Issuer:pub,Now:f.now},w,replacement)
+  a=resumePublisher(t,ctx,slots["sender"],au,pins[0])
+  db,store=openStore(t,path);svc.Store=store
+  r,_,err=store.Read(msg);checkState(t,r,err,core.Sending,3)
+  if workerResult.Fence!=r.Version||workerResult.EffectID!=staged.ID||workerResult.WireSHA!=staged.WireSHA256{t.Fatal("worker recovery journal mismatch")}
+ }else{
+  r,err=svc.ApplyWorker(replacement.Permit,replacement.command(t,"reclaim","reclaim",2,0,f.now.Add(60*time.Second).Unix()),f.now);checkState(t,r,err,core.Sending,3)
+ }
  effect=replacement.command(t,"recover","effect",3,3,0)
  recovered,replayWire,err:=svc.RecoverEncryptedProviderPublish(replacement.Permit,effect,f.now);must(t,err)
  if recovered!=staged||!bytes.Equal(replayWire,proposed){t.Fatal("recovered ciphertext mismatch")}
  mf.Must(t,mf.CheckRoom(ctx,a,room,pins),"replay trust")
- replay:=publishStaged(t,au,room.String(),recovered.ID,replayWire)
+ var replay string
+ if publicationRecovery{replay=workerResult.Event}else{replay=publishStaged(t,au,room.String(),recovered.ID,replayWire)}
  if crash{
   // Independent test witness is consulted only after recovering the
   // transaction by stable ID; not an input to delivery recovery.
@@ -296,11 +320,12 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"authenticated_consumer_ingress":ingress,"consumer_completed_status":ingress,"durable_consumer_prepared_spool":durable,"consumer_before_dispatch_exit":durable,"consumer_after_acceptance_exit":durable,"consumer_late_exact_replay":durable,"whole_database_encrypted":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"authenticated_consumer_ingress":ingress,"consumer_completed_status":ingress,"durable_consumer_prepared_spool":durable,"consumer_before_dispatch_exit":durable,"consumer_after_acceptance_exit":durable,"consumer_late_exact_replay":durable,"state_derived_publication_worker":publicationRecovery,"worker_claim_process_exit":publicationRecovery,"worker_send_process_exit":publicationRecovery,"worker_revoked_process_refused":publicationRecovery,"worker_live_lease_refused":publicationRecovery,"worker_unknown_allocation_held":publicationRecovery,"whole_database_encrypted":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
  }
+ if publicationRecovery{t.Log("state-derived replacement worker held unknown allocation, refused live lease and revoked permit, reclaimed once, restarted before and after actual publication and replayed exact event")}
  if independent{t.Log("fresh recipient process x2 restored crypto, independently verified and signed exact receipt; separate forward observer process checked actual event/packet and refused mismatches")}
  if crash{t.Log("actual forward and reverse publisher abrupt process exits after remote acceptance, fresh custody and application reopen, exact replay and verified completion PASS")}else{t.Log("actual guarded native Matrix E2EE + age artifact, durable exact wire replay, revoked worker reclaim and encrypted verified receipt PASS")}
 }
