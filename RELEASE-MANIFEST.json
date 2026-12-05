@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.32-rdte",
+  "release": "v0.2.0-alpha.33-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -201,7 +201,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "28d0e9cc162581068568f738902ea0bdad0e6708"
+      "git_blob": "fe082b0cd1975add580d1eca1c1f3c9698096045"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -242,6 +242,18 @@
     {
       "path": "v2/rdte/artifact-integration/ingress_test.go",
       "git_blob": "5a2e5b72d509f2cb7d9d13a43a25fa8b5c1ecb71"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/initial_preparation.go",
+      "git_blob": "8a78ef0e2ddfe29a54cb4e1c6af776a43e2a52df"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/initial_preparation_local_test.go",
+      "git_blob": "2a822050d2328e4e671bf749e2025dc384653fa0"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/initial_preparation_test.go",
+      "git_blob": "709ee6bc80b76bd6665b0d534864cb5ba617a428"
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
@@ -429,7 +441,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "9977531b02abd6ef6c8ba0d855f7d1ed48bbb7cf"
+      "git_blob": "3cfcb7ae3f8adb07642f2169d38a86c0bd937e65"
     },
     {
       "path": "v2/rdte/sdk_interop_probe.py",
@@ -540,7 +552,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Narrow state-derived native publication recovery worker, no automatic new allocation, production authority, autonomous full pipeline or distributed failure guarantee.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Narrow state-derived initial preparation and process interruption; observed allocation response still requires trusted fixture observation. No automatic ambiguous allocation recovery, production authority, autonomous full pipeline or distributed failure guarantee.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",
