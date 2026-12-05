@@ -46,6 +46,14 @@ func(d *cryptoFixtureDB)Close()error{
  return d.closeErr
 }
 
+func privateCryptoFixturePath(t *testing.T,name string)string{
+ t.Helper()
+ // testing.TempDir's numbered child is not necessarily owner-only.
+ // Provision a dedicated private directory rather than weakening custody.
+ dir,err:=os.MkdirTemp(t.TempDir(),"native-crypto-");must(t,err)
+ dir,err=filepath.EvalSymlinks(dir);must(t,err)
+ return filepath.Join(dir,name)
+}
 func openCryptoFixture(t *testing.T,ctx context.Context,path string,device id.DeviceID,key []byte)(*cryptoFixtureDB,*crypto.SQLCryptoStore){
  t.Helper()
  if len(key)!=32{t.Fatal("invalid fixture custody key")}
@@ -122,7 +130,7 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("wrong crypto backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
- dir:=t.TempDir();path:=filepath.Join(dir,"recipient-crypto.sqlite")
+ dir:=t.TempDir();path:=privateCryptoFixturePath(t,"recipient-crypto.sqlite")
  key:=make([]byte,32);_,err:=rand.Read(key);must(t,err)
  var db *cryptoFixtureDB
  var store *crypto.SQLCryptoStore

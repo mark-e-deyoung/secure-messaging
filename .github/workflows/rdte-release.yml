@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.34'
+      - 'release/rdte-v0.2.0-alpha.35'
   workflow_dispatch:
 permissions:
   contents: read

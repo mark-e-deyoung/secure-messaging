@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.34-rdte",
+  "release": "v0.2.0-alpha.35-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -201,11 +201,11 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "690453e08cec1ec8c562173a943dc9c4d122b166"
+      "git_blob": "a29474c045556372bfc17ac55d8e33dccb41a969"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
-      "git_blob": "5ff1ae3e8004d518f6f421dbc517399bbade3c85"
+      "git_blob": "0f471daef3833bd8caaeb9282b777bb0d1822b26"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_media_linux_test.go",
@@ -281,7 +281,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/native_custody_linux_test.go",
-      "git_blob": "4c5d1a6db4c9c30566bdc4bfb77c0f0002485592"
+      "git_blob": "5a14f8ee34bc9bfd6d07a3546a2113d1a40b49b5"
     },
     {
       "path": "v2/rdte/artifact-integration/native_custody_other.go",
@@ -572,7 +572,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Cooperative Linux native crypto inode lock and atomic known-initial-effect reclaim; no distributed, same-UID malicious bypass, DB replacement/rollback or production authority proof.",
+  "excluded": "Synthetic corrective qualification only. Dedicated private fixture crypto directories; exact original guard retained. Cooperative Linux native custody and atomic known-initial-effect reclaim; no real data, credentials, private control/evidence, production authority, distributed or Windows crypto custody proof.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

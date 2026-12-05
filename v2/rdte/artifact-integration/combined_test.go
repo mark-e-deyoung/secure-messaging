@@ -51,7 +51,7 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
   if !crash{return mf.Login(t,ctx,user,device)}
   key:=make([]byte,32);_,err:=rand.Read(key);must(t,err)
   cli:=mf.LoginClient(t,ctx,user,device)
-  slot:=&publisherCustody{Path:filepath.Join(t.TempDir(),"crypto.sqlite"),Key:key}
+  slot:=&publisherCustody{Path:privateCryptoFixturePath(t,"crypto.sqlite"),Key:key}
   db,store:=openCryptoFixture(t,ctx,slot.Path,cli.DeviceID,key);slot.DB=db
   slots[user]=slot
   t.Cleanup(func(){if slot.DB!=nil{slot.DB.Close()}})
