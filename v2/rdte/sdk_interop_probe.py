@@ -72,6 +72,8 @@ def sdk(client, raw, refuse_locally=False):
     p = subprocess.run(client, input=raw, capture_output=True, timeout=15, check=False)
     if refuse_locally:
         assert p.returncode != 0 and not p.stdout, (client, p.returncode, p.stdout[:80])
+        if client[0] == 'dotnet':
+            assert p.returncode == 2 and p.stderr == b'fixture_refused\n', 'uncontrolled .NET refusal'
         return None, b''
     assert p.returncode == 0, (client, p.returncode, p.stderr[:200])
     prefix, newline, body = p.stdout.partition(b'\n')

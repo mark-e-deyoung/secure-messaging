@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.29-rdte",
+  "release": "v0.2.0-alpha.30-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -13,7 +13,7 @@
     },
     {
       "path": "v2/clients/dotnet/Program.cs",
-      "git_blob": "0efb7591686f7982f5c1f9ccc9bf5f706623972c"
+      "git_blob": "f81934a0f9a4a9209a3602a10693748c6f9d6e49"
     },
     {
       "path": "v2/clients/dotnet/global.json",
@@ -201,7 +201,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "27d6a25cd934a6a03592d683ada83e441e7b9e47"
+      "git_blob": "2dc64f45afdeb140f71469b0b2507c50f5807c73"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -254,6 +254,14 @@
     {
       "path": "v2/rdte/artifact-integration/media_reservation_test.go",
       "git_blob": "4848a4006387f2ca4ec014f2f1a256a0f1f61e36"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/prepared_spool.go",
+      "git_blob": "903dd8ae3346369bda0a936140be6e835edb12e1"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/prepared_spool_test.go",
+      "git_blob": "b7470258120b70fb3be8cd1799d3d5690d4af878"
     },
     {
       "path": "v2/rdte/artifact-integration/provider.go",
@@ -361,7 +369,7 @@
     },
     {
       "path": "v2/rdte/java_boundary_probe.py",
-      "git_blob": "209358e8f43a6f2f3aad450949a813c96c0fcaa8"
+      "git_blob": "df2feb8c433364e09a02ed1f21c2462834204865"
     },
     {
       "path": "v2/rdte/matrix-e2ee-integration/fixture/fixture.go",
@@ -409,11 +417,11 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "c0cc4f57a15806af1e096e34bd8497ac28972e86"
+      "git_blob": "73b1f53e0e34cb5347a0c022c548b0fc4a0ef2af"
     },
     {
       "path": "v2/rdte/sdk_interop_probe.py",
-      "git_blob": "63b6aec6519b1f9bd17ac9af478513280d42006c"
+      "git_blob": "b25b5ffe54ea7c958979c8d58f121a99ea3fdedd"
     },
     {
       "path": "v2/rdte/sql_contract_probe.py",
@@ -520,7 +528,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Targeted converged SDK and patched JDK runtime qualification. No production SDK/HLIB authority or delivery claims.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Immutable consumer prepared intent and explicit loopback TLS restartable submission, independently tested SDK candidate. No production HLIB authority, autonomous provider dispatch, rollback-resistant consumer custody, whole database encryption or full delivery parity.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

@@ -96,12 +96,12 @@ def diagnose():
 
 def main():
     # Fixed independent profiles; do not accept arbitrary test paths or commands.
-    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated","native-preallocated","allocation-fault","reservation-limits","actor-recovery","authenticated-ingress")):
-        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated|native-preallocated|allocation-fault|reservation-limits|actor-recovery|authenticated-ingress]")
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1] not in ("artifact","e2ee","combined","custody","crash","media-doe","preallocated","native-preallocated","allocation-fault","reservation-limits","actor-recovery","authenticated-ingress","durable-consumer")):
+        raise SystemExit("usage: run_matrix_fixture.py [artifact|e2ee|combined|custody|crash|media-doe|preallocated|native-preallocated|allocation-fault|reservation-limits|actor-recovery|authenticated-ingress|durable-consumer]")
     scenario=sys.argv[1] if len(sys.argv)==2 else "artifact"
     module="matrix-e2ee-integration" if scenario=="e2ee" else "artifact-integration"
-    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery","native-preallocated":"TestCombinedNativePreallocatedCrashRecovery","allocation-fault":"TestCanonicalAllocationFaults","reservation-limits":"TestProviderReservationLimits","actor-recovery":"TestCombinedIndependentActorRecovery","authenticated-ingress":"TestCombinedAuthenticatedIngress"}[scenario]
-    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated","native-preallocated","actor-recovery","authenticated-ingress") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
+    test_name={"artifact":"TestMatrixArtifactDelivery","e2ee":"TestNativeMatrixRoomEncryption","combined":"TestCombinedNativeArtifactDelivery","custody":"TestNativeCryptoProcessRecovery","crash":"TestCombinedNativeArtifactCrashRecovery","media-doe":"TestDOE005MediaReservation","preallocated":"TestMatrixPreallocatedArtifactDelivery","native-preallocated":"TestCombinedNativePreallocatedCrashRecovery","allocation-fault":"TestCanonicalAllocationFaults","reservation-limits":"TestProviderReservationLimits","actor-recovery":"TestCombinedIndependentActorRecovery","authenticated-ingress":"TestCombinedAuthenticatedIngress","durable-consumer":"TestCombinedDurableConsumerDispatch"}[scenario]
+    expected=EXPECTED_OUTPUTS if scenario in ("artifact","combined","crash","preallocated","native-preallocated","actor-recovery","authenticated-ingress","durable-consumer") else ({"matrix-custody-summary.json"} if scenario=="custody" else {"matrix-e2ee-summary.json"})
     if scenario=="media-doe": expected={"media-trials.json"}
     if scenario=="allocation-fault": expected={"allocation-fault-trials.json"}
     if scenario=="reservation-limits": expected={"reservation-limits.json"}
@@ -136,7 +136,7 @@ with open(p,'w') as f: yaml.safe_dump(d,f)
         # Compile from the admitted module lock on the host. The Debian-based
         # fixture image must support the binary's CGO/race runtime; if not, fail
         # the gate, rather than silently dropping the race detector.
-        tags=["-tags=goolm"] if scenario=="e2ee" else (["-tags=goolm,combined","-modfile=combined.mod"] if scenario in ("combined","custody","crash","native-preallocated","actor-recovery","authenticated-ingress") else [])
+        tags=["-tags=goolm"] if scenario=="e2ee" else (["-tags=goolm,combined","-modfile=combined.mod"] if scenario in ("combined","custody","crash","native-preallocated","actor-recovery","authenticated-ingress","durable-consumer") else [])
         run(["go","test","-mod=readonly","-race",*tags,"-c","-o",str(binary),"."],
             cwd=ROOT/module,env=env)
         try:
