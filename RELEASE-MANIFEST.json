@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.30-rdte",
+  "release": "v0.2.0-alpha.31-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -13,7 +13,7 @@
     },
     {
       "path": "v2/clients/dotnet/Program.cs",
-      "git_blob": "f81934a0f9a4a9209a3602a10693748c6f9d6e49"
+      "git_blob": "62582b4ce440a27a99425fb806ed1573f51c426e"
     },
     {
       "path": "v2/clients/dotnet/global.json",
@@ -356,6 +356,10 @@
       "git_blob": "395b612e81106f9a163c1b71ac08051dea690430"
     },
     {
+      "path": "v2/rdte/dotnet_refusal_frame_probe.py",
+      "git_blob": "e799ea9aae335f66145d3a161f58ce26bdf349bf"
+    },
+    {
       "path": "v2/rdte/install_temurin.py",
       "git_blob": "0cad4d1e63fe872c4befef7be168b4e968a39494"
     },
@@ -528,7 +532,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real credentials/data, operational deployment or endpoints. Immutable consumer prepared intent and explicit loopback TLS restartable submission, independently tested SDK candidate. No production HLIB authority, autonomous provider dispatch, rollback-resistant consumer custody, whole database encryption or full delivery parity.",
+  "excluded": "Synthetic corrective SDK qualification only; no private control/evidence, real data/credentials, operational deployment or production SDK authority.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

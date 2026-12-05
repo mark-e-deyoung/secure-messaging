@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.30'
+      - 'release/rdte-v0.2.0-alpha.31'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,225 +12,6 @@ env:
   GIT_TERMINAL_PROMPT: '0'
   SM_FIXTURE_LEADING_DASH: '1'
 jobs:
-  sqlite-driver:
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/sqlite-integration
-    env:
-      CGO_ENABLED: '1'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-          gcc --version
-      - name: Verify pinned driver and dependency lock
-        run: |
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
-      - name: Actual SQLite driver transaction and recovery suite
-        run: go test -mod=readonly -race -v -count=3 ./...
-      - name: Core tests and SQLite statement probe
-        run: |
-          cd ../..
-          go test -race -v -count=3 ./...
-          python rdte/sql_contract_probe.py
-      - name: Capture candidate dependency lock
-        run: |
-          mkdir -p ../../out/sqlite-driver
-          cp go.mod go.sum ../../out/sqlite-driver/
-          go list -m all > ../../out/sqlite-driver/modules.txt
-          go version > ../../out/sqlite-driver/toolchain.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: sqlite-driver-qualification-lock
-          path: v2/out/sqlite-driver/
-          retention-days: 7
-          if-no-files-found: error
-  artifact-delivery:
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [local, preallocated]
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/artifact-integration
-    env:
-      CGO_ENABLED: '1'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/artifact-${{ matrix.scenario }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-      - name: Verify retained artifact module lock and checksums
-        run: |
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-          test "$(go list -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
-          test "$(go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
-      - name: Repeated admission, sealed persistence, signature and recovery tests
-        if: matrix.scenario == 'local'
-        run: go test -mod=readonly -race -v -count=2 -timeout=120s -run '^(TestAdmissionFailsBeforeReading|TestSealedArtifactDurableLifecycle|TestWorkerDelegationAndFencing|TestProviderJournalRecovery|TestRegistryBoundDelivery|TestNativeReturnGuardAndAtomicAck|TestSignedCanonicalMediaAllocation|TestAuthenticatedArtifactIngress|TestPreparedSpoolImmutable|TestDurablePreparedDispatch)$' ./...
-      - name: Actual isolated Matrix authenticated media and signed receipt
-        if: matrix.scenario == 'matrix'
-        run: python ../run_matrix_fixture.py
-      - name: Actual canonical Matrix media reservation and exact-address replay
-        if: matrix.scenario == 'preallocated'
-        run: python ../run_matrix_fixture.py preallocated
-      - name: Retain exact candidate module lock and synthetic output
-        run: |
-          mkdir -p "$SM_ARTIFACT_OUT"
-          cp go.mod go.sum "$SM_ARTIFACT_OUT/"
-          go list -m all > "$SM_ARTIFACT_OUT/modules.txt"
-          go version > "$SM_ARTIFACT_OUT/toolchain.txt"
-          python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: artifact-${{ matrix.scenario }}-synthetic
-          path: v2/out/artifact-${{ matrix.scenario }}/
-          retention-days: 7
-          if-no-files-found: error
-  matrix-combined:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scenario: native-preallocated
-            block: 0
-          - scenario: actor-recovery
-            block: 1
-          - scenario: durable-consumer
-            block: 1
-          - scenario: durable-consumer
-            block: 2
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    defaults:
-      run:
-        shell: bash
-        working-directory: v2/rdte/artifact-integration
-    env:
-      CGO_ENABLED: '1'
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-      GOPRIVATE: ''
-      GONOSUMDB: ''
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/matrix-${{ matrix.scenario }}-${{ matrix.block }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify release snapshot and runtime
-        run: |
-          python ../../../.github/scripts/check-release.py
-          test "$(go env GOVERSION)" = go1.27.4
-      - name: Verify exact retained combined dependency lock
-        run: |
-          python ../verify_combined_modules.py
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' maunium.net/go/mautrix)" = v0.33.0
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' filippo.io/age)" = v1.4.0
-          test "$(go list -modfile=combined.mod -m -f '{{.Version}}' github.com/mattn/go-sqlite3)" = v1.14.53
-          git diff --exit-code -- go.mod go.sum combined.mod combined.sum
-      - name: Actual combined native delivery or fresh-process crypto custody
-        run: python ../run_matrix_fixture.py '${{ matrix.scenario }}'
-      - name: Capture combined lock and synthetic output
-        run: |
-          mkdir -p "$SM_ARTIFACT_OUT"
-          cp combined.mod combined.sum "$SM_ARTIFACT_OUT/"
-          go list -modfile=combined.mod -m all > "$SM_ARTIFACT_OUT/modules.txt"
-          go version > "$SM_ARTIFACT_OUT/toolchain.txt"
-          python -c "import hashlib,json,os,pathlib; p=pathlib.Path(os.environ['SM_ARTIFACT_OUT']); m={'source_commit':os.environ['GITHUB_SHA'],'sha256':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in p.iterdir() if f.is_file()}}; (p/'manifest.json').write_text(json.dumps(m,indent=2))"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: matrix-${{ matrix.scenario }}-${{ matrix.block }}-qualification
-          path: v2/out/matrix-${{ matrix.scenario }}-${{ matrix.block }}/
-          retention-days: 7
-          if-no-files-found: error
-  windows-native-core:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: v2
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - name: Verify snapshot and native toolchain
-        run: |
-          python ../.github/scripts/check-release.py
-          if ((go env GOVERSION) -ne 'go1.27.4') { throw 'toolchain mismatch' }
-      - name: Native ESE and core tests (not delivery parity)
-        run: go test -mod=readonly -v -count=2 -timeout=180s ./core
-      - name: Native consumer envelope regression
-        run: go test -mod=readonly -v -count=2 -timeout=120s ./cmd/demo
-  provider-native-fence:
-    strategy:
-      fail-fast: false
-      matrix:
-        block: [1]
-        mode: [active, idle]
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    env:
-      SM_FENCE_BLOCK: ${{ matrix.block }}
-      SM_FENCE_MODE: ${{ matrix.mode }}
-      SM_ARTIFACT_OUT: ${{ github.workspace }}/v2/out/native-fence-${{ matrix.block }}-${{ matrix.mode }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - run: python .github/scripts/check-release.py
-      - name: Actual pinned-provider shared native upload lock and metadata recheck
-        run: python v2/rdte/native_fence.py
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: native-fence-${{ matrix.block }}-${{ matrix.mode }}
-          path: ${{ env.SM_ARTIFACT_OUT }}/native-fence-trial.json
-          retention-days: 7
-          if-no-files-found: error
   sdk-interop:
     strategy:
       fail-fast: false
@@ -255,6 +36,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: '1.27.4'
@@ -288,6 +70,15 @@ jobs:
           exe=out/interop/demo
           if [ "$(go env GOOS)" = windows ]; then exe="$exe.exe"; fi
           go build -trimpath -buildvcs=false -o "$exe" ./cmd/demo
+      - name: Historical versus corrected Windows exact refusal frame
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p out/historical-dotnet
+          git show 333aa3f56b7d655ed5cbbb38823d10ff7bddb667:v2/clients/dotnet/Program.cs > out/historical-dotnet/Program.cs
+          test "$(git hash-object out/historical-dotnet/Program.cs)" = f81934a0f9a4a9209a3602a10693748c6f9d6e49
+          cp clients/dotnet/FixtureClient.csproj clients/dotnet/global.json out/historical-dotnet/
+          (cd out/historical-dotnet && dotnet build -c Release -o ../historical-build)
+          python rdte/dotnet_refusal_frame_probe.py out/historical-build/FixtureClient.dll out/interop/dotnet/FixtureClient.dll > out/interop/refusal-frame.json
       - name: Actual Go synthetic service expanded native SDK and Python oracle
         run: |
           exe=out/interop/demo
@@ -301,7 +92,7 @@ jobs:
           python -c "import json; from pathlib import Path; p=Path('out/interop'); assert all(len(json.loads((p/n).read_text(encoding='utf-8-sig'))['cases'])==11 for n in ('java-boundary.json','dotnet-boundary.json'))"
       - name: Capture source and bounded SDK reports
         run: |
-          python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out/interop'); names=['java-runtime.txt','dotnet-sdks.txt','java-boundary.json','dotnet-boundary.json','lifecycle.json']; (p/'manifest.json').write_text(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'sha256':{n:hashlib.sha256((p/n).read_bytes()).hexdigest() for n in names}},indent=2))"
+          python -c "import hashlib,json,os,pathlib; p=pathlib.Path('out/interop'); names=['java-runtime.txt','dotnet-sdks.txt','java-boundary.json','dotnet-boundary.json','lifecycle.json']; names+=['refusal-frame.json'] if (p/'refusal-frame.json').is_file() else []; (p/'manifest.json').write_text(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'sha256':{n:hashlib.sha256((p/n).read_bytes()).hexdigest() for n in names}},indent=2))"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
@@ -313,5 +104,6 @@ jobs:
             v2/out/interop/dotnet-boundary.json
             v2/out/interop/lifecycle.json
             v2/out/interop/manifest.json
+            v2/out/interop/refusal-frame.json
           retention-days: 7
           if-no-files-found: error

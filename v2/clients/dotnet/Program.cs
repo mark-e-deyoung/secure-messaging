@@ -53,7 +53,9 @@ catch (Exception error) when (error is IOException || error is InvalidDataExcept
     error is DecoderFallbackException || error is TimeoutException)
 {
     // Expected input/transport refusals are controlled failures, not process aborts.
-    Console.Error.WriteLine("fixture_refused");
+    using var stderr = Console.OpenStandardError();
+    await stderr.WriteAsync(Encoding.ASCII.GetBytes("fixture_refused\n"));
+    await stderr.FlushAsync();
     return 2;
 }
 

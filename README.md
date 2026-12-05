@@ -1,7 +1,3 @@
-# Secure Messaging V2 — RDTE v0.2.0-alpha.30
+# Secure Messaging V2 — RDTE v0.2.0-alpha.31
 
-Synthetic qualification snapshot, not a production release. No operational payloads, real credentials, production endpoints, or private control/history. Verify exact source allowlist and retained dependency locks.
-
-Separate consumer SQLite prepared-envelope custody: immutable sealed packet, stable scoped correlation/operation/recipient/profile, trusted loopback TLS origin and peer/server pins. Exact repeat, conflicting reseal/scope, bounded corruption and expiry controls. No issuer or provider credentials, plaintext, or authoritative delivery state in spool. Fresh synthetic consumer subprocess loads exact envelope, receives fixture TLS custody transiently, submits through current authenticated ingress and exits before dispatch or after remote acceptance. Explicit restart replays exact bytes and distinguishes historical acceptance from current completed delivery. Two independent actual native Matrix encrypted delivery trials. The harness and issuer survive; no production HLIB custody, autonomous provider dispatcher, cross-host rollback anchor, general secure deletion or whole DB encryption.
-
-Retain actual native Matrix, SQLite and Windows ESE regression, native provider lock active/idle, exact latest reviewed Java/.NET SDK refusal and shared synthetic Go demo controls. SDK qualification is not authenticated artifact SDK parity. Pinned Go 1.27.4 and exact admitted module locks. Do not use for live workloads.
+Synthetic targeted SDK corrective qualification. Exact historical Windows CRLF refusal frame versus corrected byte-exact LF output, with original strict oracle retained. Pinned Java25/21 and .NET10 native SDK framing and shared synthetic Go service. Not an authenticated artifact SDK, production release or deployment. No operational data or credentials.
