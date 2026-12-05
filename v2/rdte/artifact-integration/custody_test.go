@@ -104,7 +104,6 @@ func TestCryptoRecoveryChild(t *testing.T){
  who,err:=cli.Whoami(ctx);mf.Must(t,err,"restored whoami")
  if who.UserID!=input.User||who.DeviceID!=input.Device{t.Fatal("restored device changed")}
  db,store:=openCryptoFixture(t,ctx,input.Path,input.Device,input.PickleKey)
- defer db.Close()
  endpoint:=mf.Attach(t,ctx,cli,store,false)
  own:=endpoint.Machine.OwnIdentity()
  pin:=input.Pins[1]
@@ -124,6 +123,18 @@ func TestCryptoRecoveryChild(t *testing.T){
  mf.Must(t,mf.CheckRoom(ctx,endpoint,input.Room,input.Pins),"recovered room pins")
  rid:=mf.Send(t,ctx,endpoint,input.Room,input.Pins,custodyReply,"fixture-custody-reply")
  mf.Must(t,endpoint.Machine.FlushStore(ctx),"recovered crypto flush")
+ assertBusy:=func(){
+  contender,err:=acquireNativeCryptoCustody(input.Path)
+  if contender!=nil{_ = contender.Close()}
+  if !errors.Is(err,ErrCryptoCustodyBusy){t.Fatal("custody released before ordered shutdown")}
+ }
+ assertBusy()
+ // Pinned SDK Destroy cancels background context; it does not join
+ // arbitrary goroutines. This fixture has no concurrent SDK operations.
+ endpoint.Machine.Destroy()
+ assertBusy()
+ must(t,db.Close())
+ owner,err:=acquireNativeCryptoCustody(input.Path);must(t,err);must(t,owner.Close())
  must(t,os.WriteFile(input.Result,[]byte(rid.String()),0600))
 }
 func TestNativeCryptoProcessRecovery(t *testing.T){
@@ -176,7 +187,13 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  runChild(true)
  if _,err=os.Stat(input.Result);!os.IsNotExist(err){t.Fatal("interrupted crypto process published a reply")}
  runChild(false)
+ owner,err:=acquireNativeCryptoCustody(path);must(t,err);must(t,owner.Close())
  rid,err:=os.ReadFile(input.Result);must(t,err)
+ // A third fresh process restores the same inbound session after the
+ // previous normal child has performed explicit ordered shutdown.
+ runChild(true)
+ same,err:=os.ReadFile(input.Result);must(t,err)
+ if !bytes.Equal(same,rid){t.Fatal("normal-close recovery changed prior reply")}
  mf.DecryptVerified(t,ctx,a,room,mf.GetEncrypted(t,ctx,a,room,id.EventID(rid),pins[1].UserID,custodyReply),pins[1],custodyReply)
  // Only test the actual secret marker absence, not general metadata
  // confidentiality or protection against a compromised running process.
@@ -187,7 +204,7 @@ func TestNativeCryptoProcessRecovery(t *testing.T){
  }
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic native SDK crypto custody","separate_process":true,"same_device_keys":true,"persisted_inbound_session":true,"decrypt_before_sync":true,"encrypted_reply_verified":true,"wrong_pickle_key_denied":true,"graceful_handoff":true,"abrupt_decrypt_process_exit":true,"second_process_recovered_same_event":true,"whole_database_encrypted":false,"production_key_custody":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic native SDK crypto custody","separate_process":true,"same_device_keys":true,"persisted_inbound_session":true,"decrypt_before_sync":true,"encrypted_reply_verified":true,"wrong_pickle_key_denied":true,"graceful_handoff":true,"ordered_sdk_destroy_before_db_close":true,"custody_held_after_destroy_until_close":true,"custody_reacquired_after_close":true,"third_process_restored_after_normal_close":true,"abrupt_decrypt_process_exit":true,"second_process_recovered_same_event":true,"whole_database_encrypted":false,"production_key_custody":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-custody-summary.json"),report,0600))
  }
  t.Log("actual native Matrix SQL crypto custody recovery after abrupt decrypt process exit, second fresh process decrypt before sync, verified encrypted reply and wrong-key denial PASS")

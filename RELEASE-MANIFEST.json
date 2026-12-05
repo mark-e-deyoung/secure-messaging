@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.35-rdte",
+  "release": "v0.2.0-alpha.36-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -201,11 +201,11 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "a29474c045556372bfc17ac55d8e33dccb41a969"
+      "git_blob": "990fe6afc12b98cb7a35614f85fc4ffa77e16d6c"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
-      "git_blob": "0f471daef3833bd8caaeb9282b777bb0d1822b26"
+      "git_blob": "7e19636bbe4552bd8d18cfe5b83c807addb4a54f"
     },
     {
       "path": "v2/rdte/artifact-integration/doe_media_linux_test.go",
@@ -253,7 +253,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/initial_preparation_test.go",
-      "git_blob": "4f1109e1cea7bed89abfc0b35eb45d577b4ad30f"
+      "git_blob": "2a4aca63b9d8aebc6ba6f5d73e3618b658a05817"
     },
     {
       "path": "v2/rdte/artifact-integration/initial_takeover.go",
@@ -461,7 +461,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "d584f67e817a1d15b6c36222a460690379b04fba"
+      "git_blob": "c3018ae0858b2742d891c9e196b15d66e33f827a"
     },
     {
       "path": "v2/rdte/sdk_interop_probe.py",
@@ -572,7 +572,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic corrective qualification only. Dedicated private fixture crypto directories; exact original guard retained. Cooperative Linux native custody and atomic known-initial-effect reclaim; no real data, credentials, private control/evidence, production authority, distributed or Windows crypto custody proof.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Local cooperative native custody-first initial lease takeover and ordered standalone SDK teardown; no full autonomous pipeline, production HLIB authority, distributed or Windows crypto custody proof.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

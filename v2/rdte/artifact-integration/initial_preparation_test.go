@@ -40,6 +40,22 @@ func TestInitialPreparationChild(t *testing.T){
  _,store:=openStore(t,in.AppPath)
  v:=policy.RegistryVerifier{Registry:in.RegistryID,Issuer:in.Issuer,Checkpoints:store}
  svc:=Service{Store:store,Trust:in.Trust,Registry:&RegistryGate{Verifier:v,Snapshot:in.Registry,Clock:func()time.Time{return in.Now}}}
+ // The exact same custody-first path is executed for a live competing
+ // replacement and for a replacement after actual holder death.
+ if in.Mode=="takeover-claim"||in.Mode=="takeover-revoked"{
+  owner,err:=acquireNativeCryptoCustody(in.CryptoPath)
+  if errors.Is(err,ErrCryptoCustodyBusy){os.Exit(78)}
+  must(t,err)
+  defer owner.Close()
+  plan,err:=svc.RecoverInitialNativeWork(in.Permit,in.WorkerKey,in.Now)
+  if in.Mode=="takeover-revoked"{
+   if !errors.Is(err,policy.ErrRegistryDenied){t.Fatal("revoked initial worker not refused")}
+   os.Exit(77)
+  }
+  must(t,err)
+  if !plan.Claimed||plan.Effect.Stage!=core.EffectMediaReady{t.Fatal("initial takeover was not derived")}
+  os.Exit(73)
+ }
  plan,err:=svc.PrepareInitialNativeWork(in.Permit,in.WorkerKey,in.Now)
  if in.Mode=="hold"{
   if !errors.Is(err,ErrPublicationHeld){t.Fatal("nonrecoverable initial stage not held")}
@@ -139,7 +155,7 @@ func nativeStageWitness(t *testing.T,wire []byte)stageCustodyWitness{
  index,err:=crypto.ParseMegolmMessageIndex([]byte(event.Cipher));must(t,err)
  return stageCustodyWitness{digest([]byte(event.Session)),index,digest(wire)}
 }
-func competeNativeCustody(t *testing.T,ctx context.Context,in publicationInput)stageCustodyWitness{
+func competeNativeCustody(t *testing.T,ctx context.Context,in publicationInput,whileHeld func(publicationInput))stageCustodyWitness{
  t.Helper()
  in.Mode="stage-holder";in.Result=filepath.Join(t.TempDir(),"abandoned-index.json")
  raw,err:=canonical(in);must(t,err)
@@ -159,6 +175,7 @@ func competeNativeCustody(t *testing.T,ctx context.Context,in publicationInput)s
   time.Sleep(20*time.Millisecond)
  }
  initialChild(t,ctx,in,"contend",78)
+ if whileHeld!=nil{whileHeld(in)}
  select{case <-done:waited=true;t.Fatal("holder exited before explicit kill");default:}
  must(t,child.Process.Kill())
  err=<-done;waited=true
@@ -175,8 +192,11 @@ type initialWorkerOutcome struct{
  Intent,Reserved,Ready,Staged core.ProviderEffect
  Packet,Clear,Wire []byte
  Abandoned,Committed stageCustodyWitness
+ Fence uint64
+ Active fixtureWorker
+ Registry policy.SignedRegistrySnapshot
 }
-func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte,exclusive bool)initialWorkerOutcome{
+func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte,exclusive bool,takeover func(publicationInput)publicationInput)initialWorkerOutcome{
  t.Helper()
  mf.Must(t,endpoint.Machine.FlushStore(ctx),"persist initial sender custody")
  endpoint.Machine.Destroy()
@@ -185,6 +205,7 @@ func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publis
  in.User=matrixUser{string(endpoint.Client.UserID),endpoint.Client.AccessToken,string(endpoint.Client.DeviceID)}
  in.Permit=w.Permit;in.WorkerKey=w.Key
  var out initialWorkerOutcome
+ out.Active=w;out.Registry=in.Registry
  initialChild(t,ctx,in,"claim",73)
  db,store:=openStore(t,in.AppPath);svc.Store=store
  record,ok,err:=store.Read(f.grant.Body.Message);must(t,err)
@@ -222,18 +243,51 @@ func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publis
  out.Ready,err=svc.RecordProviderMedia(w.Permit,cmd,observerProof(t,f,current,current.Media,"","media_verified",in.Now),in.Now);must(t,err)
  must(t,db.Close())
  if exclusive{
-  out.Abandoned=competeNativeCustody(t,ctx,in)
+  var replacement publicationInput
+  var whileHeld func(publicationInput)
+  if takeover!=nil{
+   whileHeld=func(held publicationInput){
+    replacement=takeover(held)
+    initialChild(t,ctx,replacement,"takeover-claim",78)
+    db,store:=openStore(t,in.AppPath);defer db.Close()
+    r,ok,err:=store.Read(record.ID);must(t,err)
+    if !ok||r!=record{t.Fatal("live native custody contender mutated fence")}
+    e,ok,err:=store.ReadFixtureEffect(record.ID);must(t,err)
+    if !ok||e!=out.Ready{t.Fatal("live custody contender mutated effect")}
+    var receipts int;must(t,db.QueryRow("SELECT COUNT(*) FROM sm_receipts").Scan(&receipts))
+    if receipts!=2{t.Fatal("live custody contender created receipt")}
+   }
+  }
+  out.Abandoned=competeNativeCustody(t,ctx,in,whileHeld)
   db,store=openStore(t,in.AppPath);svc.Store=store
   held,ok,err:=store.ReadFixtureEffect(record.ID);must(t,err)
   if !ok||held!=out.Ready{t.Fatal("abandoned encryption changed canonical journal")}
   var wireRows int;must(t,db.QueryRow("SELECT COUNT(*) FROM sm_wire_events").Scan(&wireRows))
   if wireRows!=0{t.Fatal("abandoned ciphertext became publishable")}
   must(t,db.Close())
+  if takeover!=nil{
+   former:=in;former.Now=replacement.Now;former.Registry=replacement.Registry
+   initialChild(t,ctx,former,"takeover-revoked",77)
+   initialChild(t,ctx,replacement,"takeover-claim",73)
+   in=replacement
+   db,store=openStore(t,in.AppPath);svc.Store=store
+   r,ok,err:=store.Read(record.ID);must(t,err)
+   if !ok||r.State!=core.Sending||r.Version!=record.Version+1{t.Fatal("native takeover fence absent")}
+   gate:=*svc.Registry;gate.Snapshot=in.Registry;gate.Clock=func()time.Time{return in.Now};svc.Registry=&gate
+   if _,err=svc.PrepareEncryptedPreallocatedProviderEffect(w.Permit,cmd,in.Now);!errors.Is(err,policy.ErrRegistryDenied){t.Fatal("old permit retained effect access")}
+   record=r
+   var receipts int;must(t,db.QueryRow("SELECT COUNT(*) FROM sm_receipts").Scan(&receipts))
+   if receipts!=3{t.Fatal("native takeover did not create exactly one claim receipt")}
+   must(t,db.Close())
+   out.Active=fixtureWorker{in.Permit,in.WorkerKey};out.Registry=in.Registry
+   cmd,err=publicationCommand(in.Permit,in.WorkerKey,"effect",record.Version,record.Version,0);must(t,err)
+  }
  }
+ out.Fence=record.Version
  initialChild(t,ctx,in,"stage",76)
  initialChild(t,ctx,in,"hold",77)
  db,store=openStore(t,in.AppPath);svc.Store=store
- out.Staged,out.Wire,err=svc.RecoverEncryptedProviderPublish(w.Permit,cmd,in.Now);must(t,err)
+ out.Staged,out.Wire,err=svc.RecoverEncryptedProviderPublish(in.Permit,cmd,in.Now);must(t,err)
  if out.Staged.ID!=out.Intent.ID||out.Staged.Media!=out.Reserved.Media||out.Staged.WireSHA256!=digest(out.Wire){t.Fatal("staged recovery mismatch")}
  if exclusive{
   out.Committed=nativeStageWitness(t,out.Wire)

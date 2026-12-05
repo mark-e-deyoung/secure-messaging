@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.35'
+      - 'release/rdte-v0.2.0-alpha.36'
   workflow_dispatch:
 permissions:
   contents: read
@@ -131,9 +131,13 @@ jobs:
             block: 0
           - scenario: actor-recovery
             block: 1
-          - scenario: exclusive-custody
+          - scenario: native-takeover
             block: 1
-          - scenario: exclusive-custody
+          - scenario: native-takeover
+            block: 2
+          - scenario: custody
+            block: 1
+          - scenario: custody
             block: 2
     runs-on: ubuntu-latest
     timeout-minutes: 18
