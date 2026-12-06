@@ -196,7 +196,7 @@ type initialWorkerOutcome struct{
  Active fixtureWorker
  Registry policy.SignedRegistrySnapshot
 }
-func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte,exclusive bool,takeover func(publicationInput)publicationInput)initialWorkerOutcome{
+func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publisherCustody,endpoint *mf.Endpoint,in publicationInput,f fixture,w fixtureWorker,recipient matrixUser,svc Service,expectedPacket []byte,exclusive bool,takeover func(publicationInput)publicationInput,mediaObservation bool)initialWorkerOutcome{
  t.Helper()
  mf.Must(t,endpoint.Machine.FlushStore(ctx),"persist initial sender custody")
  endpoint.Machine.Destroy()
@@ -232,6 +232,11 @@ func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publis
  proof.Signature,err=sign(f.observer,"provider-observation",proof.Body);must(t,err)
  out.Reserved,err=svc.RecordProviderAllocation(w.Permit,cmd,proof,in.Now);must(t,err)
  must(t,db.Close())
+ mediaObserver:=journalObserverInput{Mode:"media",AppPath:in.AppPath,Message:record.ID,Scope:w.Permit.Body.ProviderScope,ProviderTokenSHA:digest([]byte(in.User.Token)),User:recipient,Room:in.Room,Pins:in.Pins,Trust:f.trust,Registry:in.Registry,RegistryID:in.RegistryID,Issuer:in.Issuer,ObserverKey:f.observer,Now:in.Now}
+ if mediaObservation{
+  // Real pending reservation has no bytes yet: no signed media proof.
+  journalObserverChild(t,ctx,mediaObserver,74)
+ }
  first:=initialChild(t,ctx,in,"upload",74)
  again:=initialChild(t,ctx,in,"upload",74)
  if first.UploadStatus!=200||again.UploadStatus!=409{t.Fatal("same-address native upload replay mismatch")}
@@ -240,7 +245,12 @@ func independentInitialPreparation(t *testing.T,ctx context.Context,slot *publis
  if !ok||current!=out.Reserved{t.Fatal("upload worker advanced journal without observer")}
  out.Packet=downloadCiphertext(t,recipient,current.Media)
  if !bytes.Equal(out.Packet,expectedPacket){t.Fatal("recipient media readback mismatch")}
- out.Ready,err=svc.RecordProviderMedia(w.Permit,cmd,observerProof(t,f,current,current.Media,"","media_verified",in.Now),in.Now);must(t,err)
+ if mediaObservation{
+  observation:=independentJournalMedia(t,ctx,mediaObserver)
+  out.Ready,err=svc.RecordProviderMedia(w.Permit,cmd,observation,in.Now);must(t,err)
+ }else{
+  out.Ready,err=svc.RecordProviderMedia(w.Permit,cmd,observerProof(t,f,current,current.Media,"","media_verified",in.Now),in.Now);must(t,err)
+ }
  must(t,db.Close())
  if exclusive{
   var replacement publicationInput

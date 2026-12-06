@@ -34,17 +34,19 @@ func publishStaged(t *testing.T,u matrixUser,room,txn string,wire []byte)string{
  if status!=200||json.Unmarshal(raw,&result)!=nil||result.EventID==""{t.Fatalf("native staged publication status=%d",status)}
  return result.EventID
 }
-func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false,false,false,false,false,false,false)}
-func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false,false,false,false,false,false,false)}
-func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false,false,false,false,false,false,false)}
-func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,false,false,false,false,false,false)}
-func TestCombinedAuthenticatedIngress(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,false,false,false,false,false)}
-func TestCombinedDurableConsumerDispatch(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,false,false,false,false)}
-func TestCombinedPublicationWorkerRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,false,false,false)}
-func TestCombinedInitialWorkerRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,false,false)}
-func TestCombinedExclusiveCustodyRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,false)}
-func TestCombinedNativeInitialTakeover(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,true)}
-func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,ingress,durable,publicationRecovery,initialRecovery,exclusive,joined bool){
+func TestCombinedNativeArtifactDelivery(t *testing.T){combinedNativeArtifactDelivery(t,false,false,false,false,false,false,false,false,false,"")}
+func TestCombinedNativeArtifactCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,false,false,false,false,false,false,false,false,"")}
+func TestCombinedNativePreallocatedCrashRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,false,false,false,false,false,false,false,"")}
+func TestCombinedIndependentActorRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,false,false,false,false,false,false,"")}
+func TestCombinedAuthenticatedIngress(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,false,false,false,false,false,"")}
+func TestCombinedDurableConsumerDispatch(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,false,false,false,false,"")}
+func TestCombinedPublicationWorkerRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,false,false,false,"")}
+func TestCombinedInitialWorkerRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,false,false,"")}
+func TestCombinedExclusiveCustodyRecovery(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,false,"")}
+func TestCombinedNativeInitialTakeover(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,true,"")}
+func TestCombinedIndependentMediaObservation(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,true,"media")}
+func TestCombinedIndependentReturnObservation(t *testing.T){combinedNativeArtifactDelivery(t,true,true,true,true,true,true,true,true,true,"return")}
+func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,ingress,durable,publicationRecovery,initialRecovery,exclusive,joined bool,observation string){
  if os.Getenv("SM_MATRIX_FIXTURE")!="1"{t.Skip("requires disposable Synapse")}
  if olm.Driver!="goolm"{t.Fatal("unexpected Olm backend")}
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
@@ -129,7 +131,7 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
     return held
    }
   }
-  initial:=independentInitialPreparation(t,ctx,slots["sender"],a,publicationInput{AppPath:path,Room:room,Pins:pins,Trust:f.trust,Registry:one,RegistryID:verifier.Registry,Issuer:pub,Now:f.now},f,w,bu,svc,raw,exclusive,takeover)
+  initial:=independentInitialPreparation(t,ctx,slots["sender"],a,publicationInput{AppPath:path,Room:room,Pins:pins,Trust:f.trust,Registry:one,RegistryID:verifier.Registry,Issuer:pub,Now:f.now},f,w,bu,svc,raw,exclusive,takeover,observation=="media")
   abandoned,committed=initial.Abandoned,initial.Committed
   initialFence=initial.Fence;w=initial.Active;activeRegistry=initial.Registry
   if (joined&&initialFence!=3)||(!joined&&initialFence!=2){t.Fatal("unexpected initial fence")}
@@ -331,14 +333,25 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
  var expectedAck,actualAck map[string]any
  must(t,json.Unmarshal(replayedReturn,&expectedAck));must(t,json.Unmarshal(remoteAck.Content,&actualAck))
  if !reflect.DeepEqual(expectedAck,actualAck){t.Fatal("return ciphertext observation mismatch")}
- ack:=mf.GetEncrypted(t,ctx,a,room,id.EventID(rid),bp.UserID,string(receiptBody))
- ackBody:=mf.Decrypt(t,ctx,a,room,ack,bp)
  var signedAck struct{Proof []byte}
- must(t,json.Unmarshal([]byte(ackBody),&signedAck))
- witness:=ReturnWitness{Message:msg,EffectID:recovered.ID,Scope:returnScope,TxnID:stageReturn.TxnID,WireSHA256:stageReturn.WireSHA256,ProofSHA256:digest(signedAck.Proof),RemoteID:rid,Issued:f.now.Unix()}
- signature,err:=sign(f.observer,"return-witness",witness);must(t,err)
- signedWitness:=SignedReturnWitness{witness,signature}
- badWitness:=witness;badWitness.WireSHA256=digest([]byte("wrong"))
+ var signedWitness SignedReturnWitness
+ if observation=="return"{
+  // A distinct actual encrypted event from the reverse sender is the
+  // negative wire oracle. It is never staged or accepted as the receipt.
+  decoy:=mf.Send(t,ctx,b,room,pins,"synthetic-reverse-decoy","fixture-return-decoy")
+  if decoy.String()==rid{t.Fatal("decoy event reused receipt")}
+  mf.Must(t,b.Machine.FlushStore(ctx),"persist decoy session")
+  a,signedWitness,signedAck.Proof=independentJournalReturn(t,ctx,slots["sender"],a,journalObserverInput{Mode:"return",AppPath:path,Message:msg,Scope:returnScope,ProviderTokenSHA:digest([]byte(bu.Token)),Room:room,Pins:pins,Trust:f.trust,Registry:two,RegistryID:verifier.Registry,Issuer:pub,ObserverKey:f.observer,Now:f.now,Event:rid},one,eid,decoy.String())
+  if !bytes.Equal(signedAck.Proof,receipt){t.Fatal("independent reverse proof differs from recipient receipt")}
+ }else{
+  ack:=mf.GetEncrypted(t,ctx,a,room,id.EventID(rid),bp.UserID,string(receiptBody))
+  ackBody:=mf.Decrypt(t,ctx,a,room,ack,bp)
+  must(t,json.Unmarshal([]byte(ackBody),&signedAck))
+  witness:=ReturnWitness{Message:msg,EffectID:recovered.ID,Scope:returnScope,TxnID:stageReturn.TxnID,WireSHA256:stageReturn.WireSHA256,ProofSHA256:digest(signedAck.Proof),RemoteID:rid,Issued:f.now.Unix()}
+  signature,err:=sign(f.observer,"return-witness",witness);must(t,err)
+  signedWitness=SignedReturnWitness{witness,signature}
+ }
+ badWitness:=signedWitness.Body;badWitness.WireSHA256=digest([]byte("wrong"))
  badSig,err:=sign(f.observer,"return-witness",badWitness);must(t,err)
  if _,err=svc.AckNativeReturn(msg,"ack",sentVersion,signedAck.Proof,SignedReturnWitness{badWitness,badSig},f.now);err==nil{t.Fatal("wrong return witness accepted")}
  r,err=svc.AckNativeReturn(msg,"ack",sentVersion,signedAck.Proof,signedWitness,f.now);checkState(t,r,err,core.Acked,ackVersion)
@@ -369,11 +382,13 @@ func combinedNativeArtifactDelivery(t *testing.T,crash,preallocated,independent,
  if _,err=extra.Machine.DecryptMegolmEvent(ctx,old);err==nil{t.Fatal("unapproved device decrypted")}
  if out:=os.Getenv("SM_ARTIFACT_OUT");out!=""{
   must(t,os.MkdirAll(out,0700))
-  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"authenticated_consumer_ingress":ingress,"consumer_completed_status":ingress,"durable_consumer_prepared_spool":durable,"consumer_before_dispatch_exit":durable,"consumer_after_acceptance_exit":durable,"consumer_late_exact_replay":durable,"state_derived_publication_worker":publicationRecovery,"worker_claim_process_exit":publicationRecovery,"worker_send_process_exit":publicationRecovery,"worker_revoked_process_refused":publicationRecovery,"worker_live_lease_refused":publicationRecovery,"worker_unknown_allocation_held":publicationRecovery,"state_derived_initial_worker":initialRecovery,"initial_claim_process_exit":initialRecovery,"initial_allocation_response_observed":initialRecovery,"initial_unknown_allocation_held":initialRecovery,"initial_upload_process_replay":initialRecovery,"initial_stage_process_exit":initialRecovery,"initial_pending_stage_held":initialRecovery,"exclusive_native_custody":exclusive,"same_permit_contender_denied":exclusive,"holder_sigkill_before_stage":exclusive,"native_index_advanced":exclusive,"abandoned_session_hash":abandoned.SessionHash,"abandoned_index":abandoned.Index,"abandoned_wire_sha256":abandoned.WireSHA,"committed_index":committed.Index,"joined_native_initial_takeover":joined,"live_expired_owner_custody_refused":joined,"old_initial_permit_revoked":joined,"initial_takeover_fence":initialFence,"publication_fence":publicationFence,"completed_version":completedVersion,"whole_database_encrypted":false},"","  ");must(t,err)
+  report,err:=json.MarshalIndent(map[string]any{"qualification":"synthetic guarded native Matrix E2EE and age artifact","canonical_preallocation":preallocated,"room_e2ee":true,"actual_homeserver":true,"authenticated_media":true,"wire_sha256":recovered.WireSHA256,"wire_bytes":len(replayWire),"exact_ciphertext_replay":true,"revoked_worker_denied":true,"replacement_worker_reclaimed":true,"independent_provider_observation":true,"encrypted_recipient_receipt":true,"durable_return_wire_replay":true,"return_wire_sha256":stageReturn.WireSHA256,"return_wire_bytes":len(receiptWire),"unapproved_device_denied":true,"packet_sha256":digest(stored),"plaintext_bytes":len(plain),"packet_bytes":len(stored),"state":string(r.State),"durable_crypto_store":crash,"forward_publisher_abrupt_exit":crash,"return_publisher_abrupt_exit":crash,"fresh_process_restored_pins":crash,"independent_recipient_process_restart":independent,"independent_forward_observer_process":independent,"independent_observer_negative_wire_packet":independent,"observer_separate_provider_account":false,"full_autonomous_actor_restart":false,"authenticated_consumer_ingress":ingress,"consumer_completed_status":ingress,"durable_consumer_prepared_spool":durable,"consumer_before_dispatch_exit":durable,"consumer_after_acceptance_exit":durable,"consumer_late_exact_replay":durable,"state_derived_publication_worker":publicationRecovery,"worker_claim_process_exit":publicationRecovery,"worker_send_process_exit":publicationRecovery,"worker_revoked_process_refused":publicationRecovery,"worker_live_lease_refused":publicationRecovery,"worker_unknown_allocation_held":publicationRecovery,"state_derived_initial_worker":initialRecovery,"initial_claim_process_exit":initialRecovery,"initial_allocation_response_observed":initialRecovery,"initial_unknown_allocation_held":initialRecovery,"initial_upload_process_replay":initialRecovery,"initial_stage_process_exit":initialRecovery,"initial_pending_stage_held":initialRecovery,"exclusive_native_custody":exclusive,"same_permit_contender_denied":exclusive,"holder_sigkill_before_stage":exclusive,"native_index_advanced":exclusive,"abandoned_session_hash":abandoned.SessionHash,"abandoned_index":abandoned.Index,"abandoned_wire_sha256":abandoned.WireSHA,"committed_index":committed.Index,"joined_native_initial_takeover":joined,"live_expired_owner_custody_refused":joined,"old_initial_permit_revoked":joined,"initial_takeover_fence":initialFence,"publication_fence":publicationFence,"completed_version":completedVersion,"independent_journal_media_observation":observation=="media","media_pending_scope_session_denials":observation=="media","independent_journal_return_observation":observation=="return","return_scope_stale_direction_wire_denials":observation=="return","return_exact_observer_restart":observation=="return","whole_database_encrypted":false},"","  ");must(t,err)
   must(t,os.WriteFile(filepath.Join(out,"matrix-delivery-summary.json"),report,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-sealed-packet.json"),stored,0600))
   must(t,os.WriteFile(filepath.Join(out,"synthetic-matrix-verified-receipt.json"),signedAck.Proof,0600))
  }
+ if observation=="media"{t.Log("fresh media observer refused pending bytes, wrong scope and outsider session; exact journal-derived provider readback attestation accepted")}
+ if observation=="return"{t.Log("fresh reverse observer refused wrong scope, stale registry, wrong-direction and distinct reverse ciphertext; two exact native decrypted signed witnesses and receipt replay accepted")}
  if joined{t.Logf("live expired holder blocked custody-first replacement; after SIGKILL revoked old permit refused, initial fence 2 -> %d, publication fence %d, completed version %d",initialFence,publicationFence,completedVersion)}
  if exclusive{t.Logf("same-permit contender blocked by native crypto inode lock; killed holder, no journal wire; recovered same session index %d -> %d",abandoned.Index,committed.Index)}
  if initialRecovery{t.Log("fresh initial workers derived claim and intent, reserved before create, held unknown, replayed same-address upload, staged exact native ciphertext and held pending stage")}

@@ -1,5 +1,5 @@
 {
-  "release": "v0.2.0-alpha.36-rdte",
+  "release": "v0.2.0-alpha.37-rdte",
   "classification": "public synthetic qualification source snapshot; not a production release",
   "toolchain": "go1.27.4",
   "source_files": [
@@ -201,7 +201,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/combined_test.go",
-      "git_blob": "990fe6afc12b98cb7a35614f85fc4ffa77e16d6c"
+      "git_blob": "a774af4ebeb5a05684e2ff331ed90663e76cddd6"
     },
     {
       "path": "v2/rdte/artifact-integration/custody_test.go",
@@ -253,7 +253,7 @@
     },
     {
       "path": "v2/rdte/artifact-integration/initial_preparation_test.go",
-      "git_blob": "2a4aca63b9d8aebc6ba6f5d73e3618b658a05817"
+      "git_blob": "ca6b54f978a83903ebcaf4b168d70d4f6a26eb67"
     },
     {
       "path": "v2/rdte/artifact-integration/initial_takeover.go",
@@ -262,6 +262,10 @@
     {
       "path": "v2/rdte/artifact-integration/initial_takeover_test.go",
       "git_blob": "637b543b33a272304ef4f2a7dd26c4a3ee9a5bca"
+    },
+    {
+      "path": "v2/rdte/artifact-integration/journal_observation_test.go",
+      "git_blob": "962849ca3c0ebbbc31b2381e7ec69f5c2097f565"
     },
     {
       "path": "v2/rdte/artifact-integration/matrix_test.go",
@@ -461,7 +465,7 @@
     },
     {
       "path": "v2/rdte/run_matrix_fixture.py",
-      "git_blob": "c3018ae0858b2742d891c9e196b15d66e33f827a"
+      "git_blob": "fda0b23d7ae476fa4df37099d5861cb97204d327"
     },
     {
       "path": "v2/rdte/sdk_interop_probe.py",
@@ -572,7 +576,7 @@
       "git_blob": "16ab414c42394b623d248e07bf2145daed5361e3"
     }
   ],
-  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Local cooperative native custody-first initial lease takeover and ordered standalone SDK teardown; no full autonomous pipeline, production HLIB authority, distributed or Windows crypto custody proof.",
+  "excluded": "Synthetic qualification only. No private control/evidence, real data/credentials, operational deployment or endpoints. Independent process journal-derived media and reverse observation using fixture member sessions and existing verifier authority; not independent provider enrollment, production HLIB authority, full autonomous pipeline or native allocation ownership proof.",
   "qualification_dependencies": {
     "github.com/mattn/go-sqlite3": "v1.14.53",
     "temurin": "25.0.5.1+2",

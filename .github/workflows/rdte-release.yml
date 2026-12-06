@@ -2,7 +2,7 @@ name: Sanitized V2 RDTE release
 on:
   push:
     branches:
-      - 'release/rdte-v0.2.0-alpha.36'
+      - 'release/rdte-v0.2.0-alpha.37'
   workflow_dispatch:
 permissions:
   contents: read
@@ -131,9 +131,13 @@ jobs:
             block: 0
           - scenario: actor-recovery
             block: 1
-          - scenario: native-takeover
+          - scenario: media-observer
             block: 1
-          - scenario: native-takeover
+          - scenario: media-observer
+            block: 2
+          - scenario: return-observer
+            block: 1
+          - scenario: return-observer
             block: 2
           - scenario: custody
             block: 1
